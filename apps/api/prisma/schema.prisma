@@ -1,0 +1,344 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Rarity {
+  COMMON
+  UNCOMMON
+  RARE
+  EPIC
+  LEGENDARY
+  MYTHIC
+}
+enum RollStatus {
+  PENDING
+  SAVED
+  SKIPPED
+}
+enum ItemStatus {
+  IN_COLLECTION
+  LISTED
+  TRADE_LOCKED
+}
+enum ListingStatus {
+  OPEN
+  SOLD
+  CANCELLED
+}
+enum TradeStatus {
+  PROPOSED
+  CONFIRMING
+  COMPLETED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+enum TradeSide {
+  SENDER
+  RECIPIENT
+}
+enum LedgerType {
+  QUEST
+  ACHIEVEMENT
+  MARKET_BUY
+  MARKET_SELL
+  MARKET_FEE
+  ADMIN_ADJUSTMENT
+  REFERRAL
+}
+enum TaskPeriod {
+  DAILY
+  WEEKLY
+}
+enum TaskEvent {
+  SPIN
+  SAVED_ITEM
+  MARKET_VISIT
+  TRADE_COMPLETED
+  SELL_ITEM
+  RARE_ITEM
+}
+enum CosmeticType {
+  FRAME
+  THEME
+  EFFECT
+  BADGE
+  BUNDLE
+}
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id              String   @id @default(cuid())
+  telegramId      BigInt   @unique
+  username        String?
+  firstName       String
+  lastName        String?
+  photoUrl        String?
+  anonBalance     Int      @default(0)
+  extraSpins      Int      @default(0)
+  level           Int      @default(1)
+  xp              Int      @default(0)
+  vipUntil        DateTime?
+  equippedFrame   String?
+  equippedTheme   String?
+  equippedEffect  String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  rolls           Roll[]
+  items           Collectible[]
+  ledger          LedgerEntry[]
+  listings        Listing[] @relation("SellerListings")
+  purchases       Listing[] @relation("BuyerListings")
+  sentTrades      TradeOffer[] @relation("TradeSender")
+  receivedTrades  TradeOffer[] @relation("TradeRecipient")
+  tasks           UserTask[]
+  achievements    UserAchievement[]
+  cosmetics       UserCosmetic[]
+  payments        PaymentOrder[]
+  actions         ActionLog[]
+  activityDays    ActivityDay[]
+  referralsSent   Referral[] @relation("ReferralInviter")
+  referralReceived Referral? @relation("ReferralInvitee")
+
+  @@index([anonBalance])
+  @@index([createdAt])
+}
+
+model Roll {
+  id             String     @id @default(cuid())
+  userId         String
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  idempotencyKey String
+  code           String     @unique
+  rarity         Rarity
+  status         RollStatus @default(PENDING)
+  item           Collectible?
+  createdAt      DateTime   @default(now())
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model Collectible {
+  id            String     @id @default(cuid())
+  code          String     @unique
+  rarity        Rarity
+  source        String
+  status        ItemStatus @default(IN_COLLECTION)
+  ownerId       String
+  owner         User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  originRollId  String?    @unique
+  originRoll    Roll?      @relation(fields: [originRollId], references: [id])
+  isFavorite    Boolean    @default(false)
+  mintedAt      DateTime   @default(now())
+  acquiredAt    DateTime   @default(now())
+  listings      Listing[]
+  tradeLines    TradeLine[]
+  @@index([ownerId, rarity])
+  @@index([ownerId, status])
+}
+
+model LedgerEntry {
+  id             String     @id @default(cuid())
+  userId         String
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  delta          Int
+  balanceAfter   Int
+  type           LedgerType
+  referenceId    String?
+  idempotencyKey String
+  note           String?
+  createdAt      DateTime   @default(now())
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+}
+
+model Listing {
+  id          String        @id @default(cuid())
+  itemId      String
+  item        Collectible   @relation(fields: [itemId], references: [id])
+  sellerId    String
+  seller      User          @relation("SellerListings", fields: [sellerId], references: [id])
+  buyerId     String?
+  buyer       User?         @relation("BuyerListings", fields: [buyerId], references: [id])
+  price       Int
+  feeAmount   Int           @default(0)
+  status      ListingStatus @default(OPEN)
+  createdAt   DateTime      @default(now())
+  soldAt      DateTime?
+  @@index([status, createdAt])
+  @@index([sellerId, status])
+}
+
+model TradeOffer {
+  id                   String      @id @default(cuid())
+  senderId             String
+  sender               User        @relation("TradeSender", fields: [senderId], references: [id])
+  recipientId          String
+  recipient            User        @relation("TradeRecipient", fields: [recipientId], references: [id])
+  status               TradeStatus @default(PROPOSED)
+  message              String?
+  isGift               Boolean     @default(false)
+  requestedItemIds     String[]    @default([])
+  senderConfirmedAt    DateTime?
+  recipientConfirmedAt DateTime?
+  expiresAt            DateTime
+  createdAt            DateTime    @default(now())
+  completedAt          DateTime?
+  lines                TradeLine[]
+  @@index([senderId, status])
+  @@index([recipientId, status])
+}
+
+model TradeLine {
+  id        String       @id @default(cuid())
+  tradeId   String
+  trade     TradeOffer   @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      Collectible  @relation(fields: [itemId], references: [id])
+  side      TradeSide
+  @@unique([tradeId, itemId])
+}
+
+model TaskDefinition {
+  id          String      @id @default(cuid())
+  code        String      @unique
+  title       String
+  description String
+  period      TaskPeriod
+  event       TaskEvent
+  goal        Int
+  rewardAnon  Int         @default(0)
+  rewardSpins Int         @default(0)
+  active      Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  userTasks   UserTask[]
+}
+
+model UserTask {
+  id          String         @id @default(cuid())
+  userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId      String
+  task        TaskDefinition @relation(fields: [taskId], references: [id])
+  periodKey   String
+  progress    Int            @default(0)
+  completedAt DateTime?
+  claimedAt   DateTime?
+  createdAt   DateTime       @default(now())
+  @@unique([userId, taskId, periodKey])
+  @@index([userId, claimedAt])
+}
+
+model Achievement {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  title       String
+  description String
+  event       String
+  threshold   Int
+  rewardAnon  Int      @default(0)
+  badge       String?
+  active      Boolean  @default(true)
+  users       UserAchievement[]
+}
+
+model UserAchievement {
+  id            String      @id @default(cuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId String
+  achievement   Achievement @relation(fields: [achievementId], references: [id])
+  unlockedAt    DateTime    @default(now())
+  @@unique([userId, achievementId])
+}
+
+model Cosmetic {
+  id          String        @id @default(cuid())
+  sku         String        @unique
+  type        CosmeticType
+  name        String
+  description String
+  starsPrice  Int
+  preview     String?
+  active      Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  owners      UserCosmetic[]
+}
+
+model UserCosmetic {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cosmeticId  String
+  cosmetic    Cosmetic @relation(fields: [cosmeticId], references: [id])
+  acquiredAt  DateTime @default(now())
+  @@unique([userId, cosmeticId])
+}
+
+model PaymentOrder {
+  id                       String        @id @default(cuid())
+  payload                  String        @unique
+  userId                   String
+  user                     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sku                      String
+  stars                    Int
+  status                   PaymentStatus @default(PENDING)
+  telegramPaymentChargeId  String?       @unique
+  providerPaymentChargeId  String?
+  createdAt                DateTime      @default(now())
+  paidAt                   DateTime?
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+model ActionLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  metadata  Json?
+  createdAt DateTime @default(now())
+  @@index([action, createdAt])
+  @@index([userId, createdAt])
+}
+
+model ActivityDay {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dayKey    String
+  createdAt DateTime @default(now())
+  @@unique([userId, dayKey])
+  @@index([userId, createdAt])
+}
+
+model PlatformLedger {
+  id        String   @id @default(cuid())
+  listingId String   @unique
+  delta     Int
+  reason    String
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
+
+model Referral {
+  id          String   @id @default(cuid())
+  inviterId   String
+  inviter     User     @relation("ReferralInviter", fields: [inviterId], references: [id], onDelete: Cascade)
+  inviteeId   String   @unique
+  invitee     User     @relation("ReferralInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+  reward      Int      @default(100)
+  createdAt   DateTime @default(now())
+  @@index([inviterId, createdAt])
+}
