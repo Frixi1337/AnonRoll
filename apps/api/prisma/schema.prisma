@@ -55,6 +55,11 @@ enum TaskPeriod {
   DAILY
   WEEKLY
 }
+enum TaskKind {
+  EVENT
+  CHANNEL_SUBSCRIPTION
+  BOT_START
+}
 enum TaskEvent {
   SPIN
   SAVED_ITEM
@@ -69,6 +74,7 @@ enum CosmeticType {
   EFFECT
   BADGE
   BUNDLE
+  NAME_STYLE
 }
 enum PaymentStatus {
   PENDING
@@ -92,6 +98,9 @@ model User {
   equippedFrame   String?
   equippedTheme   String?
   equippedEffect  String?
+  equippedNameStyle String?
+  equippedBadge   String?
+  botStartedAt    DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   rolls           Roll[]
@@ -215,9 +224,12 @@ model TaskDefinition {
   code        String      @unique
   title       String
   description String
-  period      TaskPeriod
-  event       TaskEvent
-  goal        Int
+  period      TaskPeriod @default(DAILY)
+  event       TaskEvent @default(SPIN)
+  goal        Int         @default(1)
+  kind        TaskKind    @default(EVENT)
+  targetUrl   String?
+  targetChatId String?
   rewardAnon  Int         @default(0)
   rewardSpins Int         @default(0)
   active      Boolean     @default(true)
@@ -230,7 +242,7 @@ model UserTask {
   userId      String
   user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   taskId      String
-  task        TaskDefinition @relation(fields: [taskId], references: [id])
+  task        TaskDefinition @relation(fields: [taskId], references: [id], onDelete: Cascade)
   periodKey   String
   progress    Int            @default(0)
   completedAt DateTime?
