@@ -1,13 +1,13 @@
 import crypto from 'node:crypto';
-import { Prisma, Rarity, RollStatus, TaskEvent, TaskPeriod, LedgerType } from '@prisma/client';
+import { Prisma, Rarity, RollStatus, TaskEvent, TaskPeriod, TaskKind, LedgerType } from '@prisma/client';
 
 export const rarityOdds = [
-  { key: 'COMMON', label: 'Common', chance: 60, color: '#9aa5b5' },
-  { key: 'UNCOMMON', label: 'Uncommon', chance: 22, color: '#55d6a5' },
-  { key: 'RARE', label: 'Rare', chance: 10, color: '#55a8ff' },
-  { key: 'EPIC', label: 'Epic', chance: 5, color: '#b28aff' },
-  { key: 'LEGENDARY', label: 'Legendary', chance: 2.5, color: '#ffc45e' },
-  { key: 'MYTHIC', label: 'Mythic', chance: 0.5, color: '#ff72c8' },
+  { key: 'COMMON', label: 'Обычная', chance: 60, color: '#9aa5b5' },
+  { key: 'UNCOMMON', label: 'Необычная', chance: 22, color: '#55d6a5' },
+  { key: 'RARE', label: 'Редкая', chance: 10, color: '#55a8ff' },
+  { key: 'EPIC', label: 'Эпическая', chance: 5, color: '#b28aff' },
+  { key: 'LEGENDARY', label: 'Легендарная', chance: 2.5, color: '#ffc45e' },
+  { key: 'MYTHIC', label: 'Мифическая', chance: 0.5, color: '#ff72c8' },
 ] as const;
 
 export function pickRarity(): Rarity {
@@ -56,10 +56,10 @@ export async function addLedger(
 }
 
 export async function advanceTasks(tx: Prisma.TransactionClient, userId: string, event: TaskEvent, amount = 1) {
-  const definitions = await tx.taskDefinition.findMany({ where: { active: true, event } });
+  const definitions = await tx.taskDefinition.findMany({ where: { active: true, kind: TaskKind.EVENT, event } });
   const now = new Date();
   for (const task of definitions) {
-    const periodKey = task.period === TaskPeriod.DAILY ? dayKey(now) : weekKey(now);
+    const periodKey = task.kind !== TaskKind.EVENT ? 'ONCE' : task.period === TaskPeriod.DAILY ? dayKey(now) : weekKey(now);
     const existing = await tx.userTask.findUnique({ where: { userId_taskId_periodKey: { userId, taskId: task.id, periodKey } } });
     if (existing?.completedAt) continue;
     const updated = existing
@@ -104,7 +104,7 @@ export async function ensureCurrentTasks(tx: Prisma.TransactionClient, userId: s
   const now = new Date();
   const rows = definitions.map(task => ({
     userId, taskId: task.id,
-    periodKey: task.period === TaskPeriod.DAILY ? dayKey(now) : weekKey(now),
+    periodKey: task.kind !== TaskKind.EVENT ? 'ONCE' : task.period === TaskPeriod.DAILY ? dayKey(now) : weekKey(now),
   }));
   if (rows.length) await tx.userTask.createMany({ data: rows, skipDuplicates: true });
 }
