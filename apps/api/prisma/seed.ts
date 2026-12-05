@@ -31,14 +31,28 @@ async function main() {
   for (const achievement of achievements) await prisma.achievement.upsert({ where: { code: achievement.code }, create: achievement, update: achievement });
 
   const cosmetics = [
-    { sku: 'FRAME_GOLD', type: CosmeticType.FRAME, name: 'Gold Circuit', description: 'Золотая рамка профиля.', starsPrice: 75, preview: 'gold' },
-    { sku: 'THEME_AURORA', type: CosmeticType.THEME, name: 'Aurora', description: 'Сине-фиолетовая тема.', starsPrice: 80, preview: 'aurora' },
-    { sku: 'EFFECT_GLITCH', type: CosmeticType.EFFECT, name: 'Glitch Shift', description: 'Цифровой эффект прокрутки.', starsPrice: 55, preview: 'glitch' },
-    { sku: 'BUNDLE_NIGHT', type: CosmeticType.BUNDLE, name: 'Midnight Kit', description: 'Gold Circuit, тема Aurora и эффект Glitch Shift — все три предмета набора.', starsPrice: 180, preview: 'bundle' },
-    { sku: 'VIP_FRAME', type: CosmeticType.FRAME, name: 'VIP · Solar Frame', description: 'Эксклюзивная рамка профиля ANON VIP.', starsPrice: 0, preview: 'vip-frame' },
-    { sku: 'VIP_THEME', type: CosmeticType.THEME, name: 'VIP · Dark Matter', description: 'Эксклюзивная тема ANON VIP.', starsPrice: 0, preview: 'vip-theme' },
-    { sku: 'VIP_EFFECT', type: CosmeticType.EFFECT, name: 'VIP · Stellar Pulse', description: 'Эксклюзивная анимация ANON VIP.', starsPrice: 0, preview: 'vip-effect' },
-    { sku: 'VIP_BADGE', type: CosmeticType.BADGE, name: 'VIP · Insignia', description: 'Эксклюзивный значок ANON VIP.', starsPrice: 0, preview: 'vip-badge' },
+    { sku: 'FRAME_GOLD', type: CosmeticType.FRAME, name: 'Золотой контур', description: 'Золотая рамка профиля.', starsPrice: 75, preview: 'gold' },
+    { sku: 'THEME_AURORA', type: CosmeticType.THEME, name: 'Аврора', description: 'Сине-фиолетовая тема.', starsPrice: 80, preview: 'aurora' },
+    { sku: 'EFFECT_GLITCH', type: CosmeticType.EFFECT, name: 'Цифровой сдвиг', description: 'Цифровой эффект прокрутки.', starsPrice: 55, preview: 'glitch' },
+    { sku: 'BUNDLE_NIGHT', type: CosmeticType.BUNDLE, name: 'Полуночный комплект', description: 'Золотая рамка, тема «Аврора» и цифровой сдвиг — все три предмета набора.', starsPrice: 180, preview: 'bundle' },
+    { sku: 'VIP_FRAME', type: CosmeticType.FRAME, name: 'VIP · Солнечная рамка', description: 'Эксклюзивная рамка профиля ANON VIP.', starsPrice: 0, preview: 'vip-frame' },
+    { sku: 'VIP_THEME', type: CosmeticType.THEME, name: 'VIP · Тёмная материя', description: 'Эксклюзивная тема ANON VIP.', starsPrice: 0, preview: 'vip-theme' },
+    { sku: 'VIP_EFFECT', type: CosmeticType.EFFECT, name: 'VIP · Звёздный импульс', description: 'Эксклюзивная анимация ANON VIP.', starsPrice: 0, preview: 'vip-effect' },
+    { sku: 'VIP_BADGE', type: CosmeticType.BADGE, name: 'VIP · Знак отличия', description: 'Эксклюзивный значок ANON VIP.', starsPrice: 0, preview: 'vip-badge' },
+    { sku: 'FRAME_CRIMSON', type: CosmeticType.FRAME, name: 'Алый суверен', description: 'Чёрно-красная рамка с пульсирующим алым контуром и металлическим бликом.', starsPrice: 199, preview: 'crimson' },
+    { sku: 'FRAME_GLACIER', type: CosmeticType.FRAME, name: 'Ледяная корона', description: 'Ледяная рамка с холодным свечением и кристаллическими гранями.', starsPrice: 499, preview: 'glacier' },
+    { sku: 'THEME_OBSIDIAN', type: CosmeticType.THEME, name: 'Обсидиановое величие', description: 'Глубокая обсидиановая палитра с красным неоновым акцентом.', starsPrice: 249, preview: 'obsidian' },
+    { sku: 'THEME_ASTRAL', type: CosmeticType.THEME, name: 'Астральный фиолет', description: 'Насыщенная фиолетовая тема с мягкими космическими переливами.', starsPrice: 399, preview: 'astral' },
+    { sku: 'EFFECT_NEBULA', type: CosmeticType.EFFECT, name: 'Двигатель туманности', description: 'Многослойное сияние и частицы вокруг игровых результатов.', starsPrice: 399, preview: 'nebula' },
+    { sku: 'EFFECT_ICE', type: CosmeticType.EFFECT, name: 'Абсолютный ноль', description: 'Холодное динамическое свечение для экранов и результатов.', starsPrice: 699, preview: 'ice' },
+    { sku: 'BADGE_ROYAL', type: CosmeticType.BADGE, name: 'Королевский герб', description: 'Премиальный знак коллекционера.', starsPrice: 599, preview: 'royal' },
+    { sku: 'BADGE_CRIMSON', type: CosmeticType.BADGE, name: 'Алый герб', description: 'Металлическая эмблема с чёрно-красным свечением.', starsPrice: 299, preview: 'badge-crimson' },
+    { sku: 'BADGE_GLACIER', type: CosmeticType.BADGE, name: 'Ледяной знак', description: 'Кристальная эмблема с холодным голубым ореолом.', starsPrice: 799, preview: 'badge-glacier' },
+    { sku: 'NAME_STYLE_CRIMSON', type: CosmeticType.NAME_STYLE, name: 'Алый импульс', description: 'Чёрно-красный градиент с аккуратным неоновым свечением.', starsPrice: 150, preview: 'name-crimson' },
+    { sku: 'NAME_STYLE_NEON', type: CosmeticType.NAME_STYLE, name: 'Фиолетовый неон', description: 'Электрический фиолетовый градиент с мягкой анимацией.', starsPrice: 249, preview: 'name-neon' },
+    { sku: 'NAME_STYLE_GOLD', type: CosmeticType.NAME_STYLE, name: 'Королевское золото', description: 'Золотой металлический перелив с эффектом полированного металла.', starsPrice: 499, preview: 'name-gold' },
+    { sku: 'NAME_STYLE_ICE', type: CosmeticType.NAME_STYLE, name: 'Ледяной неон', description: 'Холодный голубой градиент с ледяным свечением.', starsPrice: 699, preview: 'name-ice' },
+    { sku: 'NAME_STYLE_COSMIC', type: CosmeticType.NAME_STYLE, name: 'Космическая корона', description: 'Многоцветный спектральный градиент с расширенным анимированным свечением.', starsPrice: 999, preview: 'name-cosmic' },
   ];
   for (const cosmetic of cosmetics) await prisma.cosmetic.upsert({ where: { sku: cosmetic.sku }, create: cosmetic, update: cosmetic });
   console.log('Seed complete');
