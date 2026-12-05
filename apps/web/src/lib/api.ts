@@ -4,6 +4,7 @@ type TelegramWebApp = {
   initData?: string;
   ready?: () => void;
   expand?: () => void;
+  requestFullscreen?: () => Promise<void> | void;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
   HapticFeedback?: { impactOccurred: (style: string) => void; notificationOccurred: (style: string) => void; selectionChanged?: () => void };
@@ -35,7 +36,7 @@ export const post = <T = any>(path: string, body?: unknown, idempotency = false)
   headers: idempotency ? { 'idempotency-key': crypto.randomUUID() } : undefined,
 });
 export const rarityLabel: Record<string, string> = {
-  COMMON: 'Common', UNCOMMON: 'Uncommon', RARE: 'Rare', EPIC: 'Epic', LEGENDARY: 'Legendary', MYTHIC: 'Mythic',
+  COMMON: 'Обычная', UNCOMMON: 'Необычная', RARE: 'Редкая', EPIC: 'Эпическая', LEGENDARY: 'Легендарная', MYTHIC: 'Мифическая',
 };
 export const rarityClass: Record<string, string> = {
   COMMON: 'common', UNCOMMON: 'uncommon', RARE: 'rare', EPIC: 'epic', LEGENDARY: 'legendary', MYTHIC: 'mythic',
