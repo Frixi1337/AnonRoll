@@ -18,11 +18,11 @@ The browser is an untrusted presentation layer. It never generates rarity, owns 
 - **Home / generator:** daily quota, server-generated result, pending result recovery, save/skip decision, public odds and task preview.
 - **Collection:** filtering, ordering, favorites, acquisition metadata and item status.
 - **Market:** fixed-price listings, 5% fee, atomic purchase and listing history.
-- **P2P:** player search, fixed requested-item set, item locks, gift consent, two-party confirmation and 48-hour expiry.
+- **Player trades:** player search, fixed requested-item set, item locks, gift consent, two-party confirmation and 48-hour expiry.
 - **Leaderboard:** ANON balance, owned rare items, and spins in the last seven days.
 - **Profile:** Telegram avatar, level/XP, inventory and trade counters, achievements, public collection and VIP stats.
-- **Shop:** VIP time pass and cosmetic products. Telegram Stars are used only for digital products. VIP is a one-time 30-day purchase; it does not auto-renew.
-- **Admin:** aggregate analytics, tasks, achievements, cosmetics, market moderation, payment records, ANON ledger, platform fees and action log.
+- **Shop:** VIP time pass, existing cosmetics and new premium frames/themes/effects/badges/name styles. Telegram Stars are used only for digital products. VIP is a one-time 30-day purchase; it does not auto-renew. Equipped name styles and badges are serialized into every user listing where a nickname appears.
+- **Admin:** aggregate analytics, create/edit/disable/delete task rules, achievements, cosmetics, market moderation, payment records, ANON ledger, platform fees and action log.
 
 ## Main data model
 
@@ -34,9 +34,9 @@ The browser is an untrusted presentation layer. It never generates rarity, owns 
 | `LedgerEntry` | Append-only ANON movement record with post-transaction balance and unique idempotency key |
 | `Listing` | Historical market listing, seller/buyer, price, fee and status |
 | `TradeOffer`, `TradeLine` | P2P offer, sides, reserved item references, confirmations and expiry |
-| `TaskDefinition`, `UserTask` | Daily/weekly task rules and per-period progress/claim state |
+| `TaskDefinition`, `UserTask` | Daily/weekly event tasks plus one-time social tasks; server verification and per-user once-only reward state |
 | `Achievement`, `UserAchievement` | Achievement rules and once-only unlock records |
-| `Cosmetic`, `UserCosmetic` | Shop catalogue and owned cosmetics |
+| `Cosmetic`, `UserCosmetic` | Shop catalogue and owned cosmetics, including name styles and badges |
 | `PaymentOrder` | Telegram Stars invoice payload, amount, status and Telegram charge reference |
 | `ActivityDay` | Unique user/day activity record |
 | `ActionLog` | User and moderator event trail |
@@ -105,7 +105,7 @@ All `/api/*` routes except `/health` require Telegram authentication unless expl
 | Rolls | `POST /api/rolls`, `POST /api/rolls/:id/decision`, `GET /api/history` |
 | Collection | `GET /api/collection`, `PATCH /api/items/:id/favorite` |
 | Market | `GET /api/market`, `POST /api/market/listings`, `DELETE /api/market/listings/:id`, `POST /api/market/listings/:id/buy` |
-| Tasks / achievements | `GET /api/tasks`, `POST /api/tasks/:id/claim`, `GET /api/achievements` |
+| Tasks / achievements | `GET /api/tasks`, `POST /api/tasks/:id/claim` (event tasks), `POST /api/tasks/:id/verify` (channel membership or bot `/start`), `GET /api/achievements` |
 | P2P | `GET/POST /api/trades`, `POST /api/trades/:id/accept`, `/reject`, `/confirm`, `/cancel` |
 | Shop / payments | `GET /api/shop`, `POST /api/payments/invoice`, `GET /api/transactions` |
 | Cosmetics | `POST /api/cosmetics/equip` |
@@ -114,9 +114,9 @@ All `/api/*` routes except `/health` require Telegram authentication unless expl
 
 ## Operational requirements before launch
 
-1. Set a real BotFather token, unique webhook secret, public HTTPS Mini App URL and numeric admin ID allowlist.
+1. Set a real BotFather token, unique webhook secret, public HTTPS Mini App URL and numeric admin ID allowlist. Add the bot as an administrator to every channel used for subscription tasks; private channels additionally need their `-100…` chat ID in the task record.
 2. Set `WEB_ORIGIN` to the exact public Mini App origin and `MINI_APP_URL` to the same HTTPS URL.
-3. Run Prisma schema deployment against a backed-up PostgreSQL instance; use reviewed migrations for subsequent production changes.
+3. Back up PostgreSQL, then apply the additive schema changes with `npm run db:generate` and `npm run db:push`; seed the new catalog with `npm run db:seed`. This starter currently has no checked-in Prisma migration directory, so create and review a migration before using `prisma migrate deploy` in production.
 4. Configure HTTPS termination, backups, logs/alerts, webhook monitoring and a support contact for Stars payments.
 5. Replace the in-process IP rate limiter with a shared Redis-backed limiter before horizontal scaling.
 6. Run unit/integration tests and verify invoice, webhook, market concurrency and trade concurrency in a private staging bot before inviting users.
