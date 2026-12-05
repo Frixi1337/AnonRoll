@@ -101,6 +101,10 @@ model User {
   equippedNameStyle String?
   equippedBadge   String?
   botStartedAt    DateTime?
+  hideFromTop     Boolean  @default(false)
+  hideBalance     Boolean  @default(false)
+  hideCollection  Boolean  @default(false)
+  showCosmetics   Boolean  @default(true)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   rolls           Roll[]

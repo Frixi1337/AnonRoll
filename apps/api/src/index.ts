@@ -56,6 +56,7 @@ const serializeUser = (u: any) => ({
   anonBalance: u.anonBalance, extraSpins: u.extraSpins, level: u.level, xp: u.xp,
   vipUntil: u.vipUntil, isVip: !!u.vipUntil && new Date(u.vipUntil) > new Date(),
   equippedFrame: u.equippedFrame, equippedTheme: u.equippedTheme, equippedEffect: u.equippedEffect, equippedNameStyle: u.equippedNameStyle, equippedBadge: u.equippedBadge,
+  hideFromTop: !!u.hideFromTop, hideBalance: !!u.hideBalance, hideCollection: !!u.hideCollection, showCosmetics: u.showCosmetics !== false,
 });
 const rarityRank: Record<Rarity, number> = { COMMON: 1, UNCOMMON: 2, RARE: 3, EPIC: 4, LEGENDARY: 5, MYTHIC: 6 };
 
@@ -418,13 +419,18 @@ app.get('/api/leaderboard', auth, asyncRoute(async (req, res) => {
     users.forEach(u => scoreMap.set(u.id, 0));
   }
   if (!ids.length) return res.json({ players: [] });
-  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, equippedNameStyle: true, equippedBadge: true, level: true, anonBalance: true, _count: { select: { items: true, achievements: true } } } });
+  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, equippedNameStyle: true, equippedBadge: true, level: true, anonBalance: true, hideFromTop: true, hideBalance: true, showCosmetics: true, _count: { select: { items: true, achievements: true } } } });
   const rareCounts = await prisma.collectible.groupBy({ by: ['ownerId'], where: { ownerId: { in: ids }, rarity: { in: ['RARE', 'EPIC', 'LEGENDARY', 'MYTHIC'] } }, _count: { _all: true } });
   const index = new Map(ids.map((id, i) => [id, i]));
   const rareMap = new Map(rareCounts.map(x => [x.ownerId, x._count._all]));
-  const players = users.sort((a, b) => (index.get(a.id) ?? 999) - (index.get(b.id) ?? 999)).map((u, i) => ({
-    rank: i + 1, ...u, rareCount: rareMap.get(u.id) || 0, score: type === 'anon' ? u.anonBalance : (scoreMap.get(u.id) || 0),
-  }));
+  const players = users.sort((a, b) => (index.get(a.id) ?? 999) - (index.get(b.id) ?? 999)).map((u, i) => {
+    const { hideFromTop, hideBalance, showCosmetics, ...rest } = u;
+    const base = { rank: i + 1, ...rest, rareCount: rareMap.get(u.id) || 0, score: type === 'anon' ? (hideBalance ? 0 : u.anonBalance) : (scoreMap.get(u.id) || 0), scoreHidden: type === 'anon' && hideBalance, isMe: u.id === req.user?.id };
+    if (!showCosmetics) Object.assign(base, { equippedFrame: null, equippedNameStyle: null, equippedBadge: null });
+    // Скрытые игроки остаются в рейтинге анонимно: ник, аватар и профиль не раскрываются.
+    if (hideFromTop && u.id !== req.user?.id) return { ...base, id: `hidden-${i}`, hidden: true, username: null, firstName: 'Скрытый игрок', photoUrl: null, equippedFrame: null, equippedNameStyle: null, equippedBadge: null, anonBalance: 0, _count: { items: 0, achievements: 0 } };
+    return { ...base, hiddenFromOthers: hideFromTop };
+  });
   res.json({ players, type });
 }));
 
@@ -440,17 +446,24 @@ app.get('/api/users/search', auth, asyncRoute(async (req, res) => {
 
 app.get('/api/users/:id', auth, asyncRoute(async (req, res) => {
   const user = await prisma.user.findUnique({ where: { id: req.params.id }, select: {
-    id: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, equippedNameStyle: true, equippedBadge: true, level: true, anonBalance: true, vipUntil: true,
+    id: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, equippedNameStyle: true, equippedBadge: true, level: true, anonBalance: true, vipUntil: true, hideFromTop: true, hideBalance: true, hideCollection: true, showCosmetics: true,
     _count: { select: { items: true, achievements: true } },
   } });
   if (!user) throw notFound('Игрок не найден');
+  const self = user.id === req.user?.id;
+  if (user.hideFromTop && !self) throw notFound('Игрок скрыл свой профиль');
   const [items, rareItem, tradeStats, achievements] = await Promise.all([
     prisma.collectible.findMany({ where: { ownerId: user.id, status: { in: [ItemStatus.IN_COLLECTION, ItemStatus.LISTED] } }, orderBy: [{ rarity: 'desc' }, { mintedAt: 'desc' }], take: 100 }),
     prisma.collectible.findFirst({ where: { ownerId: user.id }, orderBy: { rarity: 'desc' } }),
     prisma.listing.count({ where: { OR: [{ sellerId: user.id, status: 'SOLD' }, { buyerId: user.id, status: 'SOLD' }] } }),
     prisma.userAchievement.findMany({ where: { userId: user.id }, include: { achievement: true }, orderBy: { unlockedAt: 'desc' }, take: 30 }),
   ]);
-  res.json({ user: { ...user, telegramId: undefined, isVip: !!user.vipUntil && user.vipUntil > new Date() }, items, rareItem, tradeStats, achievements });
+  const hideItems = user.hideCollection && !self;
+  const pub: any = { ...user, telegramId: undefined, isVip: !!user.vipUntil && user.vipUntil > new Date() };
+  if (user.hideBalance && !self) pub.anonBalance = null;
+  if (!user.showCosmetics && !self) Object.assign(pub, { equippedFrame: null, equippedNameStyle: null, equippedBadge: null });
+  if (hideItems) pub._count = { ...user._count, items: 0 };
+  res.json({ user: pub, items: hideItems ? [] : items, rareItem: hideItems ? null : rareItem, tradeStats, achievements, collectionHidden: hideItems });
 }));
 
 app.get('/api/trades', auth, asyncRoute(async (req, res) => {
@@ -625,6 +638,28 @@ app.post('/api/cosmetics/equip', auth, asyncRoute(async (req, res) => {
   await prisma.user.update({ where: { id: user.id }, data: updateData });
   await prisma.actionLog.create({ data: { userId: user.id, action: 'COSMETIC_EQUIPPED', metadata: { sku, field } } });
   res.json({ ok: true, sku, field });
+}));
+
+const slotFields: Record<string, 'equippedFrame' | 'equippedTheme' | 'equippedEffect' | 'equippedNameStyle' | 'equippedBadge'> = {
+  frame: 'equippedFrame', theme: 'equippedTheme', effect: 'equippedEffect', nameStyle: 'equippedNameStyle', badge: 'equippedBadge',
+};
+
+app.post('/api/cosmetics/unequip', auth, asyncRoute(async (req, res) => {
+  const user = me(req);
+  const slot = z.object({ slot: z.enum(['frame', 'theme', 'effect', 'nameStyle', 'badge']) }).parse(req.body).slot;
+  await prisma.user.update({ where: { id: user.id }, data: { [slotFields[slot]]: null } });
+  res.json({ ok: true, slot });
+}));
+
+app.get('/api/settings', auth, asyncRoute(async (req, res) => {
+  const u = await prisma.user.findUniqueOrThrow({ where: { id: me(req).id } });
+  res.json({ settings: { hideFromTop: u.hideFromTop, hideBalance: u.hideBalance, hideCollection: u.hideCollection, showCosmetics: u.showCosmetics } });
+}));
+
+app.patch('/api/settings', auth, asyncRoute(async (req, res) => {
+  const data = z.object({ hideFromTop: z.boolean(), hideBalance: z.boolean(), hideCollection: z.boolean(), showCosmetics: z.boolean() }).partial().parse(req.body);
+  const u = await prisma.user.update({ where: { id: me(req).id }, data });
+  res.json({ settings: { hideFromTop: u.hideFromTop, hideBalance: u.hideBalance, hideCollection: u.hideCollection, showCosmetics: u.showCosmetics } });
 }));
 
 app.post('/api/payments/invoice', auth, asyncRoute(async (req, res) => {
