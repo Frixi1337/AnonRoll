@@ -51,7 +51,6 @@ export async function requireTelegram(req: Request, res: Response, next: NextFun
     }
 
     const telegramId = BigInt(tgUser.id);
-    const existingUser = await prisma.user.findUnique({ where: { telegramId }, select: { id: true } });
     const dbUser = await prisma.user.upsert({
       where: { telegramId },
       create: {
@@ -69,15 +68,23 @@ export async function requireTelegram(req: Request, res: Response, next: NextFun
       },
       select: { id: true, telegramId: true },
     });
-    // A signed Telegram start_param can attribute a new player to an inviter.
+    // A signed Telegram start_param can attribute a player even when /start created
+    // the DB row first. The unique inviteeId relation makes this reward one-time.
     const startParam = new URLSearchParams(initData).get('start_param') || '';
     const match = /^ref_(\d{5,20})$/.exec(startParam);
-    if (!existingUser && match && BigInt(match[1]) !== telegramId) {
-      const inviter = await prisma.user.findUnique({ where: { telegramId: BigInt(match[1]) }, select: { id: true } });
-      if (inviter) {
+    if (match && BigInt(match[1]) !== telegramId) {
+      const [inviter, existingReferral] = await Promise.all([
+        prisma.user.findUnique({ where: { telegramId: BigInt(match[1]) }, select: { id: true } }),
+        prisma.referral.findUnique({ where: { inviteeId: dbUser.id }, select: { id: true } }),
+      ]);
+      if (inviter && !existingReferral) {
         await prisma.$transaction(async tx => {
-          const referral = await tx.referral.create({ data: { inviterId: inviter.id, inviteeId: dbUser.id, reward: 100 } }).catch(() => null);
-          if (referral) {
+          const inserted = await tx.referral.createMany({
+            data: [{ inviterId: inviter.id, inviteeId: dbUser.id, reward: 100 }],
+            skipDuplicates: true,
+          });
+          if (inserted.count === 1) {
+            const referral = await tx.referral.findUniqueOrThrow({ where: { inviteeId: dbUser.id } });
             await addLedger(tx, inviter.id, 100, LedgerType.REFERRAL, `referral:${referral.id}:inviter`, referral.id, 'Награда за приглашение');
             await addLedger(tx, dbUser.id, 25, LedgerType.REFERRAL, `referral:${referral.id}:invitee`, referral.id, 'Бонус за регистрацию по приглашению');
           }
