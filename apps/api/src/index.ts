@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import {
   Prisma, PrismaClient, Rarity, RollStatus, ItemStatus, ListingStatus,
-  TradeStatus, TradeSide, TaskEvent, LedgerType, PaymentStatus, CosmeticType,
+  TradeStatus, TradeSide, TaskEvent, TaskKind, LedgerType, PaymentStatus, CosmeticType,
 } from '@prisma/client';
 import { prisma } from './prisma';
 import { requireAdmin, requireTelegram } from './auth';
@@ -55,7 +55,7 @@ const serializeUser = (u: any) => ({
   firstName: u.firstName, lastName: u.lastName, photoUrl: u.photoUrl,
   anonBalance: u.anonBalance, extraSpins: u.extraSpins, level: u.level, xp: u.xp,
   vipUntil: u.vipUntil, isVip: !!u.vipUntil && new Date(u.vipUntil) > new Date(),
-  equippedFrame: u.equippedFrame, equippedTheme: u.equippedTheme, equippedEffect: u.equippedEffect,
+  equippedFrame: u.equippedFrame, equippedTheme: u.equippedTheme, equippedEffect: u.equippedEffect, equippedNameStyle: u.equippedNameStyle, equippedBadge: u.equippedBadge,
 });
 const rarityRank: Record<Rarity, number> = { COMMON: 1, UNCOMMON: 2, RARE: 3, EPIC: 4, LEGENDARY: 5, MYTHIC: 6 };
 
@@ -84,7 +84,7 @@ app.get('/api/bootstrap', auth, asyncRoute(async (req, res) => {
       tx.roll.count({ where: { userId: user.id, createdAt: { gte: dayStart } } }),
       tx.roll.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 8 }),
       tx.userTask.findMany({
-        where: { userId: user.id, claimedAt: null }, include: { task: true },
+        where: { userId: user.id, task: { active: true }, OR: [{ claimedAt: null }, { task: { kind: { not: TaskKind.EVENT } } }] }, include: { task: true },
         orderBy: [{ completedAt: 'desc' }, { createdAt: 'asc' }],
       }),
     ]);
@@ -127,11 +127,11 @@ app.get('/api/referrals', auth, asyncRoute(async (req, res) => {
   const user = me(req);
   const [count, rows] = await Promise.all([
     prisma.referral.count({ where: { inviterId: user.id } }),
-    prisma.referral.findMany({ where: { inviterId: user.id }, orderBy: { createdAt: 'desc' }, take: 30, include: { invitee: { select: { firstName: true, username: true, createdAt: true } } } }),
+    prisma.referral.findMany({ where: { inviterId: user.id }, orderBy: { createdAt: 'desc' }, take: 30, include: { invitee: { select: { firstName: true, username: true, equippedNameStyle: true, equippedBadge: true, createdAt: true } } } }),
   ]);
   const botUsername = (process.env.BOT_USERNAME || '').replace(/^@/, '');
   const link = botUsername ? `https://t.me/${botUsername}?startapp=ref_${user.telegramId}` : '';
-  res.json({ count, link, rewardPerInvite: 100, inviteeBonus: 25, referrals: rows.map(r => ({ id: r.id, name: r.invitee.username ? `@${r.invitee.username}` : r.invitee.firstName, joinedAt: r.invitee.createdAt })) });
+  res.json({ count, link, rewardPerInvite: 100, inviteeBonus: 25, referrals: rows.map(r => ({ id: r.id, username: r.invitee.username, firstName: r.invitee.firstName, equippedNameStyle: r.invitee.equippedNameStyle, equippedBadge: r.invitee.equippedBadge, joinedAt: r.invitee.createdAt })) });
 }));
 
 app.get('/api/history', auth, asyncRoute(async (req, res) => {
@@ -249,7 +249,7 @@ app.get('/api/market', auth, asyncRoute(async (req, res) => {
       ...(max !== undefined ? { price: { lte: max } } : {}),
       ...(rarity ? { item: { rarity } } : {}),
     },
-    include: { item: true, seller: { select: { id: true, username: true, firstName: true, photoUrl: true } } },
+    include: { item: true, seller: { select: { id: true, username: true, firstName: true, photoUrl: true, equippedNameStyle: true, equippedBadge: true } } },
     orderBy: { createdAt: 'desc' }, take: 100,
   });
   const own = await prisma.listing.findMany({ where: { sellerId: user.id, status: ListingStatus.OPEN }, include: { item: true }, orderBy: { createdAt: 'desc' } });
@@ -326,18 +326,19 @@ app.post('/api/market/listings/:id/buy', auth, asyncRoute(async (req, res) => {
 app.get('/api/tasks', auth, asyncRoute(async (req, res) => {
   const user = me(req);
   await prisma.$transaction(tx => ensureCurrentTasks(tx, user.id));
-  const tasks = await prisma.userTask.findMany({ where: { userId: user.id }, include: { task: true }, orderBy: [{ task: { period: 'asc' } }, { completedAt: 'desc' }] });
+  const tasks = await prisma.userTask.findMany({ where: { userId: user.id, task: { active: true }, OR: [{ claimedAt: null }, { task: { kind: { not: TaskKind.EVENT } } }] }, include: { task: true }, orderBy: [{ task: { period: 'asc' } }, { completedAt: 'desc' }] });
   res.json({ tasks });
 }));
 
 app.post('/api/tasks/:id/claim', auth, asyncRoute(async (req, res) => {
   const user = me(req);
   const result = await prisma.$transaction(async tx => {
-    const task = await tx.userTask.findFirst({ where: { id: req.params.id, userId: user.id }, include: { task: true } });
+    const task = await tx.userTask.findFirst({ where: { id: req.params.id, userId: user.id, task: { active: true } }, include: { task: true } });
     if (!task) throw notFound('Задание не найдено');
+    if (task.task.kind !== TaskKind.EVENT) throw bad('Это задание нужно проверить отдельной кнопкой');
     if (!task.completedAt) throw bad('Задание ещё не выполнено');
     if (task.claimedAt) throw conflict('Награда уже получена');
-    const updated = await tx.userTask.updateMany({ where: { id: task.id, claimedAt: null, completedAt: { not: null } }, data: { claimedAt: new Date() } });
+    const updated = await tx.userTask.updateMany({ where: { id: task.id, claimedAt: null, completedAt: { not: null }, task: { active: true, kind: TaskKind.EVENT } }, data: { claimedAt: new Date() } });
     if (!updated.count) throw conflict('Награда уже получена');
     if (task.task.rewardAnon > 0) await addLedger(tx, user.id, task.task.rewardAnon, LedgerType.QUEST, `task:${task.id}`, task.id, `Задание: ${task.task.title}`);
     if (task.task.rewardSpins > 0) await tx.user.update({ where: { id: user.id }, data: { extraSpins: { increment: task.task.rewardSpins } } });
@@ -345,6 +346,47 @@ app.post('/api/tasks/:id/claim', auth, asyncRoute(async (req, res) => {
     return { anon: task.task.rewardAnon, spins: task.task.rewardSpins };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   res.json({ ok: true, reward: result });
+}));
+
+app.post('/api/tasks/:id/verify', auth, asyncRoute(async (req, res) => {
+  const user = me(req);
+  const task = await prisma.userTask.findFirst({ where: { id: req.params.id, userId: user.id, task: { active: true } }, include: { task: true } });
+  if (!task) throw notFound('Задание не найдено');
+  if (task.task.kind === TaskKind.EVENT) throw bad('Это задание выполняется игровыми действиями');
+  if (task.claimedAt) return res.json({ ok: true, alreadyClaimed: true, reward: { anon: task.task.rewardAnon, spins: task.task.rewardSpins } });
+
+  if (task.task.kind === TaskKind.BOT_START) {
+    const dbUser = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { botStartedAt: true } });
+    if (!dbUser.botStartedAt) throw bad('Сначала откройте бота и нажмите /start, затем вернитесь сюда');
+  } else {
+    const chatId = task.task.targetChatId?.trim() || publicChannelChatId(task.task.targetUrl || '');
+    if (!chatId) throw bad('Для проверки канала укажите публичную ссылку или Telegram ID канала в админ-панели');
+    const bot = await telegramBotCall('getMe', {});
+    let botMember: any;
+    try {
+      botMember = await telegramBotCall('getChatMember', { chat_id: chatId, user_id: bot.id });
+    } catch {
+      throw new HttpError(503, 'Не удалось проверить права бота в канале. Добавьте бота в канал администратором и проверьте Telegram ID канала.');
+    }
+    if (!['administrator', 'creator'].includes(botMember.status)) {
+      throw new HttpError(503, 'Бот должен быть администратором указанного канала. Добавьте бота администратором и повторите проверку.');
+    }
+    const telegramUserId = Number(user.telegramId);
+    if (!Number.isSafeInteger(telegramUserId)) throw bad('Не удалось безопасно определить Telegram ID пользователя');
+    const member = await telegramBotCall('getChatMember', { chat_id: chatId, user_id: telegramUserId });
+    const isMember = ['creator', 'administrator', 'member'].includes(member.status) || (member.status === 'restricted' && member.is_member === true);
+    if (!isMember) throw bad('Подписка не найдена. Подпишитесь на канал и нажмите «Проверить» ещё раз.');
+  }
+
+  const result = await prisma.$transaction(async tx => {
+    const updated = await tx.userTask.updateMany({ where: { id: task.id, userId: user.id, claimedAt: null, completedAt: null, task: { active: true, kind: { not: TaskKind.EVENT } } }, data: { completedAt: new Date(), claimedAt: new Date() } });
+    if (!updated.count) throw conflict('Награда за это задание уже получена');
+    if (task.task.rewardAnon > 0) await addLedger(tx, user.id, task.task.rewardAnon, LedgerType.QUEST, `task:${task.id}`, task.id, `Задание: ${task.task.title}`);
+    if (task.task.rewardSpins > 0) await tx.user.update({ where: { id: user.id }, data: { extraSpins: { increment: task.task.rewardSpins } } });
+    await tx.actionLog.create({ data: { userId: user.id, action: 'VERIFIED_TASK_REWARD', metadata: { taskId: task.id, kind: task.task.kind, anon: task.task.rewardAnon, spins: task.task.rewardSpins } } });
+    return { anon: task.task.rewardAnon, spins: task.task.rewardSpins };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  res.json({ ok: true, verified: true, reward: result });
 }));
 
 app.get('/api/achievements', auth, asyncRoute(async (req, res) => {
@@ -376,7 +418,7 @@ app.get('/api/leaderboard', auth, asyncRoute(async (req, res) => {
     users.forEach(u => scoreMap.set(u.id, 0));
   }
   if (!ids.length) return res.json({ players: [] });
-  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, level: true, anonBalance: true, _count: { select: { items: true, achievements: true } } } });
+  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, equippedNameStyle: true, equippedBadge: true, level: true, anonBalance: true, _count: { select: { items: true, achievements: true } } } });
   const rareCounts = await prisma.collectible.groupBy({ by: ['ownerId'], where: { ownerId: { in: ids }, rarity: { in: ['RARE', 'EPIC', 'LEGENDARY', 'MYTHIC'] } }, _count: { _all: true } });
   const index = new Map(ids.map((id, i) => [id, i]));
   const rareMap = new Map(rareCounts.map(x => [x.ownerId, x._count._all]));
@@ -391,14 +433,14 @@ app.get('/api/users/search', auth, asyncRoute(async (req, res) => {
   if (q.length < 2) throw bad('Введите минимум 2 символа');
   const users = await prisma.user.findMany({
     where: { OR: [ { username: { contains: q, mode: 'insensitive' } }, { firstName: { contains: q, mode: 'insensitive' } } ] },
-    select: { id: true, username: true, firstName: true, photoUrl: true, level: true }, take: 20,
+    select: { id: true, username: true, firstName: true, photoUrl: true, equippedNameStyle: true, equippedBadge: true, level: true }, take: 20,
   });
   res.json({ users });
 }));
 
 app.get('/api/users/:id', auth, asyncRoute(async (req, res) => {
   const user = await prisma.user.findUnique({ where: { id: req.params.id }, select: {
-    id: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, level: true, anonBalance: true, vipUntil: true,
+    id: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, equippedNameStyle: true, equippedBadge: true, level: true, anonBalance: true, vipUntil: true,
     _count: { select: { items: true, achievements: true } },
   } });
   if (!user) throw notFound('Игрок не найден');
@@ -422,7 +464,7 @@ app.get('/api/trades', auth, asyncRoute(async (req, res) => {
   });
   const trades = await prisma.tradeOffer.findMany({
     where: { OR: [{ senderId: user.id }, { recipientId: user.id }] },
-    include: { sender: { select: { id: true, username: true, firstName: true, photoUrl: true } }, recipient: { select: { id: true, username: true, firstName: true, photoUrl: true } }, lines: { include: { item: true } } },
+    include: { sender: { select: { id: true, username: true, firstName: true, photoUrl: true, equippedNameStyle: true, equippedBadge: true } }, recipient: { select: { id: true, username: true, firstName: true, photoUrl: true, equippedNameStyle: true, equippedBadge: true } }, lines: { include: { item: true } } },
     orderBy: { createdAt: 'desc' }, take: 50,
   });
   res.json({ trades });
@@ -539,33 +581,35 @@ app.post('/api/trades/:id/cancel', auth, asyncRoute(async (req, res) => {
 
 const catalog = [
   { sku: 'VIP_30D', type: 'VIP', name: 'ANON VIP · 30 дней', description: 'VIP-значок, золотая рамка, темы и эффекты на 30 дней. Разовая оплата, без автопродления.', stars: 150, recurring: false },
-  { sku: 'FRAME_GOLD', type: 'FRAME', name: 'Gold Circuit', description: 'Золотая анимированная рамка профиля.', stars: 75 },
-  { sku: 'THEME_AURORA', type: 'THEME', name: 'Aurora', description: 'Сине-фиолетовая тема интерфейса.', stars: 80 },
-  { sku: 'EFFECT_GLITCH', type: 'EFFECT', name: 'Glitch Shift', description: 'Цифровой эффект анимации прокрутки.', stars: 55 },
-  { sku: 'BUNDLE_NIGHT', type: 'BUNDLE', name: 'Midnight Kit', description: 'Gold Circuit, тема Aurora и эффект Glitch Shift — все три предмета набора.', stars: 180 },
+  { sku: 'FRAME_GOLD', type: 'FRAME', name: 'Золотой контур', description: 'Золотая анимированная рамка профиля.', stars: 75 },
+  { sku: 'THEME_AURORA', type: 'THEME', name: 'Аврора', description: 'Сине-фиолетовая тема интерфейса.', stars: 80 },
+  { sku: 'EFFECT_GLITCH', type: 'EFFECT', name: 'Цифровой сдвиг', description: 'Цифровой эффект анимации прокрутки.', stars: 55 },
+  { sku: 'BUNDLE_NIGHT', type: 'BUNDLE', name: 'Полуночный комплект', description: 'Золотая рамка, тема «Аврора» и цифровой сдвиг — все три предмета набора.', stars: 180 },
 ];
 
 app.get('/api/shop', auth, asyncRoute(async (req, res) => {
   const user = me(req);
   const [owned, dbUser, cosmetics] = await Promise.all([
     prisma.userCosmetic.findMany({ where: { userId: user.id }, include: { cosmetic: true } }),
-    prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { vipUntil: true, equippedFrame: true, equippedTheme: true, equippedEffect: true } }),
+    prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { vipUntil: true, equippedFrame: true, equippedTheme: true, equippedEffect: true, equippedNameStyle: true, equippedBadge: true } }),
     prisma.cosmetic.findMany({ where: { active: true, OR: [{ starsPrice: { gt: 0 } }, { owners: { some: { userId: user.id } } }] }, orderBy: { starsPrice: 'asc' } }),
   ]);
   const ownedSkus = new Set(owned.map(x => x.cosmetic.sku));
   const vipUntil = dbUser.vipUntil;
-  const vipActive = !!vipUntil && vipUntil > new Date();
+  const now = new Date();
+  const vipActive = !!vipUntil && vipUntil > now;
+  const vipRenewable = !vipUntil || vipUntil <= new Date(now.getTime() + 3 * 86400000);
   const vip = catalog.find(p => p.sku === 'VIP_30D')!;
   const products = [
-    { ...vip, owned: vipActive, equipped: false },
+    { ...vip, owned: vipActive, renewable: vipRenewable, equipped: false },
     ...cosmetics.map(c => ({
-      sku: c.sku, type: c.type, name: c.name, description: c.description, stars: c.starsPrice,
+      sku: c.sku, type: c.type, name: c.name, description: c.description, stars: c.starsPrice, preview: c.preview,
       recurring: false, owned: ownedSkus.has(c.sku) || (c.sku === 'BUNDLE_NIGHT' && ['FRAME_GOLD', 'THEME_AURORA', 'EFFECT_GLITCH'].every(x => ownedSkus.has(x))),
       requiresVip: c.sku.startsWith('VIP_'),
-      equipped: c.type === 'FRAME' ? dbUser.equippedFrame === c.sku : c.type === 'THEME' ? dbUser.equippedTheme === c.sku : c.type === 'EFFECT' ? dbUser.equippedEffect === c.sku : c.type === 'BADGE' ? true : c.type === 'BUNDLE' ? (ownedSkus.has('FRAME_GOLD') && ownedSkus.has('THEME_AURORA') && ownedSkus.has('EFFECT_GLITCH')) : false,
+      equipped: c.type === 'FRAME' ? dbUser.equippedFrame === c.sku : c.type === 'THEME' ? dbUser.equippedTheme === c.sku : c.type === 'EFFECT' ? dbUser.equippedEffect === c.sku : c.type === 'NAME_STYLE' ? dbUser.equippedNameStyle === c.sku : c.type === 'BADGE' ? dbUser.equippedBadge === c.sku : c.type === 'BUNDLE' ? (ownedSkus.has('FRAME_GOLD') && ownedSkus.has('THEME_AURORA') && ownedSkus.has('EFFECT_GLITCH')) : false,
     })),
   ];
-  res.json({ catalog: products, owned, vipUntil, vipActive, equipped: { frame: dbUser.equippedFrame, theme: dbUser.equippedTheme, effect: dbUser.equippedEffect } });
+  res.json({ catalog: products, owned, vipUntil, vipActive, equipped: { frame: dbUser.equippedFrame, theme: dbUser.equippedTheme, effect: dbUser.equippedEffect, nameStyle: dbUser.equippedNameStyle, badge: dbUser.equippedBadge } });
 }));
 
 app.post('/api/cosmetics/equip', auth, asyncRoute(async (req, res) => {
@@ -575,9 +619,9 @@ app.post('/api/cosmetics/equip', auth, asyncRoute(async (req, res) => {
   if (!cosmetic || !cosmetic.active || !cosmetic.owners.length) throw bad('Этот косметический предмет не принадлежит вам');
   const userData = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { vipUntil: true } });
   if (sku.startsWith('VIP_') && (!userData.vipUntil || userData.vipUntil < new Date())) throw bad('Требуется активная подписка VIP');
-  const field = cosmetic.type === CosmeticType.FRAME ? 'equippedFrame' : cosmetic.type === CosmeticType.THEME ? 'equippedTheme' : cosmetic.type === CosmeticType.EFFECT ? 'equippedEffect' : null;
-  if (!field) throw bad('Этот набор нельзя экипировать целиком');
-  const updateData = field === 'equippedFrame' ? { equippedFrame: sku } : field === 'equippedTheme' ? { equippedTheme: sku } : { equippedEffect: sku };
+  const field = cosmetic.type === CosmeticType.FRAME ? 'equippedFrame' : cosmetic.type === CosmeticType.THEME ? 'equippedTheme' : cosmetic.type === CosmeticType.EFFECT ? 'equippedEffect' : cosmetic.type === CosmeticType.NAME_STYLE ? 'equippedNameStyle' : cosmetic.type === CosmeticType.BADGE ? 'equippedBadge' : null;
+  if (!field) throw bad('Этот предмет нельзя надеть отдельно');
+  const updateData = field === 'equippedFrame' ? { equippedFrame: sku } : field === 'equippedTheme' ? { equippedTheme: sku } : field === 'equippedEffect' ? { equippedEffect: sku } : field === 'equippedNameStyle' ? { equippedNameStyle: sku } : { equippedBadge: sku };
   await prisma.user.update({ where: { id: user.id }, data: updateData });
   await prisma.actionLog.create({ data: { userId: user.id, action: 'COSMETIC_EQUIPPED', metadata: { sku, field } } });
   res.json({ ok: true, sku, field });
@@ -591,20 +635,29 @@ app.post('/api/payments/invoice', auth, asyncRoute(async (req, res) => {
   const cosmeticProduct = await prisma.cosmetic.findFirst({ where: { sku, active: true, starsPrice: { gt: 0 } } });
   const product: any = sku === 'VIP_30D' ? vipProduct : cosmeticProduct ? { sku: cosmeticProduct.sku, name: cosmeticProduct.name, description: cosmeticProduct.description, stars: cosmeticProduct.starsPrice, recurring: false, type: cosmeticProduct.type } : null;
   if (!product) throw notFound('Товар не найден');
-  if (sku === 'VIP_30D') {
-    const activeVip = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { vipUntil: true } });
-    if (activeVip.vipUntil && activeVip.vipUntil > new Date(Date.now() + 3 * 86400000)) throw conflict('VIP уже активен. Повторная подписка доступна ближе к окончанию срока.');
-  }
-  if (sku !== 'VIP_30D') {
-    const existing = await prisma.userCosmetic.findFirst({ where: { userId: user.id, cosmetic: { sku } } });
-    if (existing) throw conflict('Этот предмет уже есть в вашей коллекции');
-    if (sku === 'BUNDLE_NIGHT') {
-      const ownedComponents = await prisma.userCosmetic.count({ where: { userId: user.id, cosmetic: { sku: { in: ['FRAME_GOLD', 'THEME_AURORA', 'EFFECT_GLITCH'] } } } });
-      if (ownedComponents === 3) throw conflict('Все предметы этого набора уже есть в вашей коллекции');
-    }
-  }
   const payload = `ar_${crypto.randomUUID().replace(/-/g, '')}`;
-  const order = await prisma.paymentOrder.create({ data: { userId: user.id, sku, stars: product.stars, payload } });
+  const order = await prisma.$transaction(async tx => {
+    // Abandoned invoices must not block repurchase forever. Old invoices are
+    // rejected by pre_checkout_query once marked FAILED.
+    await tx.paymentOrder.updateMany({
+      where: { userId: user.id, sku, status: PaymentStatus.PENDING, createdAt: { lt: new Date(Date.now() - 20 * 60 * 1000) } },
+      data: { status: PaymentStatus.FAILED },
+    });
+    const pending = await tx.paymentOrder.findFirst({ where: { userId: user.id, sku, status: PaymentStatus.PENDING }, select: { id: true } });
+    if (pending) throw conflict('Счёт на этот товар уже создан. Завершите оплату или дождитесь отмены счёта.');
+    if (sku === 'VIP_30D') {
+      const activeVip = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { vipUntil: true } });
+      if (activeVip.vipUntil && activeVip.vipUntil > new Date(Date.now() + 3 * 86400000)) throw conflict('VIP уже активен. Продление станет доступно за три дня до окончания.');
+    } else {
+      const existing = await tx.userCosmetic.findFirst({ where: { userId: user.id, cosmetic: { sku } } });
+      if (existing) throw conflict('Этот предмет уже есть в вашей коллекции');
+      if (sku === 'BUNDLE_NIGHT') {
+        const ownedComponents = await tx.userCosmetic.count({ where: { userId: user.id, cosmetic: { sku: { in: ['FRAME_GOLD', 'THEME_AURORA', 'EFFECT_GLITCH'] } } } });
+        if (ownedComponents === 3) throw conflict('Все предметы этого набора уже есть в вашей коллекции');
+      }
+    }
+    return tx.paymentOrder.create({ data: { userId: user.id, sku, stars: product.stars, payload } });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   const body: any = {
     title: product.name.slice(0, 32), description: product.description.slice(0, 255), payload,
     provider_token: '', currency: 'XTR', prices: [{ label: product.name, amount: product.stars }],
@@ -620,6 +673,15 @@ app.post('/api/payments/invoice', auth, asyncRoute(async (req, res) => {
     await prisma.paymentOrder.update({ where: { id: order.id }, data: { status: PaymentStatus.FAILED } });
     throw new HttpError(502, `Не удалось создать счёт Telegram: ${error.message}`);
   }
+}));
+
+app.post('/api/payments/:id/cancel', auth, asyncRoute(async (req, res) => {
+  const user = me(req);
+  const changed = await prisma.paymentOrder.updateMany({
+    where: { id: req.params.id, userId: user.id, status: PaymentStatus.PENDING },
+    data: { status: PaymentStatus.FAILED },
+  });
+  res.json({ ok: true, cancelled: changed.count === 1 });
 }));
 
 async function telegramBotCall(method: string, payload: Record<string, unknown>) {
@@ -656,7 +718,16 @@ app.post('/telegram/webhook', asyncRoute(async (req, res) => {
     return res.json({ ok: true });
   }
   const message = update.message;
-  if (message?.text === '/start') {
+  if (message?.text && /^\/start(?:@\w+)?(?:\s|$)/i.test(message.text) && message.chat?.type === 'private' && message.from?.id) {
+    const from = message.from;
+    const telegramId = BigInt(from.id);
+    const startedAt = new Date();
+    await prisma.user.upsert({
+      where: { telegramId },
+      create: { telegramId, firstName: String(from.first_name || 'Игрок').slice(0, 64), lastName: from.last_name ? String(from.last_name).slice(0, 64) : null, username: from.username ? String(from.username).slice(0, 32) : null, botStartedAt: startedAt },
+      update: {},
+    });
+    await prisma.user.updateMany({ where: { telegramId, botStartedAt: null }, data: { botStartedAt: startedAt } });
     const replyMarkup = process.env.MINI_APP_URL ? { inline_keyboard: [[{ text: 'Открыть ANON ROLL', web_app: { url: process.env.MINI_APP_URL } }]] } : undefined;
     await telegramBotCall('sendMessage', { chat_id: message.chat.id, text: 'Добро пожаловать в ANON ROLL — коллекционируй вымышленные цифровые номера +888.', ...(replyMarkup ? { reply_markup: replyMarkup } : {}) });
     return res.json({ ok: true });
@@ -724,23 +795,98 @@ app.get('/api/admin/analytics', auth, requireAdmin, asyncRoute(async (_req, res)
     prisma.platformLedger.aggregate({ _sum: { delta: true } }),
     prisma.listing.aggregate({ where: { status: ListingStatus.SOLD }, _sum: { price: true } }),
     prisma.paymentOrder.count({ where: { sku: 'VIP_30D', status: PaymentStatus.PAID } }),
-    prisma.actionLog.findMany({ orderBy: { createdAt: 'desc' }, take: 20, include: { user: { select: { username: true, firstName: true } } } }),
+    prisma.actionLog.findMany({ orderBy: { createdAt: 'desc' }, take: 20, include: { user: { select: { username: true, firstName: true, equippedNameStyle: true, equippedBadge: true } } } }),
   ]);
   res.json({ users, active7d: active, rolls, sales: sold, trades, marketFees: anonVolume._sum.delta || 0, marketTurnover: marketTurnover._sum.price || 0, vipPurchases: vipPayments, recentActions });
 }));
 
 app.get('/api/admin/tasks', auth, requireAdmin, asyncRoute(async (_req, res) => {
-  res.json({ tasks: await prisma.taskDefinition.findMany({ orderBy: [{ period: 'asc' }, { createdAt: 'asc' }] }) });
+  res.json({ tasks: await prisma.taskDefinition.findMany({ include: { _count: { select: { userTasks: true } } }, orderBy: [{ period: 'asc' }, { createdAt: 'asc' }] }) });
 }));
+function isTelegramDeepLink(raw: string | null | undefined) {
+  if (!raw) return false;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' && ['t.me', 'www.t.me', 'telegram.me', 'www.telegram.me'].includes(url.hostname.toLowerCase());
+  } catch { return false; }
+}
+function publicChannelChatId(raw: string) {
+  try {
+    const url = new URL(raw);
+    if (!isTelegramDeepLink(raw)) return '';
+    const parts = url.pathname.split('/').filter(Boolean);
+    const handle = parts[0] === 's' ? (parts[1] || '') : parts[0] || '';
+    if (!handle || handle.startsWith('+') || handle === 'joinchat' || handle === 'c') return '';
+    return `@${handle.replace(/^@/, '')}`;
+  } catch { return ''; }
+}
+function isConfiguredBotLink(raw: string | null | undefined) {
+  if (!raw || !isTelegramDeepLink(raw)) return false;
+  const configured = (process.env.BOT_USERNAME || '').replace(/^@/, '').toLowerCase();
+  if (!configured) return false;
+  try {
+    const url = new URL(raw);
+    const path = url.pathname.split('/').filter(Boolean);
+    return path.length === 1 && path[0].toLowerCase() === configured;
+  } catch { return false; }
+}
+
+const adminTaskBaseSchema = z.object({
+  code: z.string().min(2).max(64).regex(/^[A-Za-z0-9_-]+$/),
+  title: z.string().min(2).max(80), description: z.string().min(1).max(500),
+  kind: z.nativeEnum(TaskKind).default(TaskKind.EVENT),
+  period: z.enum(['DAILY', 'WEEKLY']).default('DAILY'), event: z.nativeEnum(TaskEvent).default(TaskEvent.SPIN),
+  goal: z.number().int().positive().max(100000).default(1),
+  targetUrl: z.string().url().max(300).optional().nullable(),
+  targetChatId: z.string().trim().regex(/^(@[A-Za-z0-9_]{5,32}|-100\d{5,})$/).max(100).optional().nullable(),
+  rewardAnon: z.number().int().nonnegative().max(1000000), rewardSpins: z.number().int().nonnegative().max(1000).default(0), active: z.boolean().default(true),
+});
+const adminTaskSchema = adminTaskBaseSchema.superRefine((data, ctx) => {
+  if (data.kind === TaskKind.CHANNEL_SUBSCRIPTION && (!data.targetUrl || !isTelegramDeepLink(data.targetUrl))) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['targetUrl'], message: 'Укажите ссылку на канал Telegram (t.me). Для закрытого канала также укажите Telegram ID.' });
+  if (data.kind === TaskKind.CHANNEL_SUBSCRIPTION && data.targetUrl && !publicChannelChatId(data.targetUrl) && !data.targetChatId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['targetChatId'], message: 'Для закрытой ссылки-приглашения укажите Telegram ID канала вида -100…' });
+  if (data.kind === TaskKind.BOT_START && !isConfiguredBotLink(data.targetUrl)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['targetUrl'], message: 'Укажите ссылку именно на вашего бота из BOT_USERNAME в настройках сервера (https://t.me/имя_бота).' });
+});
 app.post('/api/admin/tasks', auth, requireAdmin, asyncRoute(async (req, res) => {
-  const data = z.object({ code: z.string().min(2), title: z.string().min(2), description: z.string(), period: z.enum(['DAILY', 'WEEKLY']), event: z.nativeEnum(TaskEvent), goal: z.number().int().positive(), rewardAnon: z.number().int().nonnegative(), rewardSpins: z.number().int().nonnegative().default(0), active: z.boolean().default(true) }).parse(req.body);
-  const task = await prisma.taskDefinition.create({ data });
+  const parsed = adminTaskSchema.parse(req.body);
+  const data = { ...parsed, targetUrl: parsed.targetUrl || null, targetChatId: parsed.targetChatId || null, period: parsed.kind === TaskKind.EVENT ? parsed.period : 'DAILY' as const, goal: parsed.kind === TaskKind.EVENT ? parsed.goal : 1 };
+  const task = await prisma.taskDefinition.create({ data, include: { _count: { select: { userTasks: true } } } });
   res.status(201).json({ task });
 }));
 app.patch('/api/admin/tasks/:id', auth, requireAdmin, asyncRoute(async (req, res) => {
-  const data = z.object({ title: z.string().optional(), description: z.string().optional(), goal: z.number().int().positive().optional(), rewardAnon: z.number().int().nonnegative().optional(), rewardSpins: z.number().int().nonnegative().optional(), active: z.boolean().optional() }).parse(req.body);
-  const task = await prisma.taskDefinition.update({ where: { id: req.params.id }, data });
+  const taskBefore = await prisma.taskDefinition.findUnique({ where: { id: req.params.id } });
+  if (!taskBefore) throw notFound('Задание не найдено');
+  const patchSchema = adminTaskBaseSchema.partial().omit({ code: true });
+  const parsed = patchSchema.parse(req.body);
+  const merged = { ...taskBefore, ...parsed };
+  const kindChanged = !!parsed.kind && parsed.kind !== taskBefore.kind;
+  if (merged.kind === TaskKind.CHANNEL_SUBSCRIPTION && (!merged.targetUrl || !isTelegramDeepLink(merged.targetUrl))) throw bad('Для задания на подписку укажите ссылку на канал Telegram (t.me)');
+  if (merged.kind === TaskKind.CHANNEL_SUBSCRIPTION && merged.targetUrl && !publicChannelChatId(merged.targetUrl) && !merged.targetChatId) throw bad('Для закрытого канала по ссылке-приглашению укажите Telegram ID вида -100…');
+  if (merged.kind === TaskKind.BOT_START && !isConfiguredBotLink(merged.targetUrl)) throw bad('Для задания на запуск укажите ссылку именно на вашего бота из BOT_USERNAME в настройках сервера (https://t.me/имя_бота)');
+  const data: any = { ...parsed };
+  if (kindChanged) {
+    data.period = parsed.kind === TaskKind.EVENT ? (parsed.period || 'DAILY') : 'DAILY';
+    data.goal = parsed.kind === TaskKind.EVENT ? (parsed.goal || 1) : 1;
+  }
+  if (parsed.kind && parsed.kind !== TaskKind.EVENT) { data.period = 'DAILY'; data.goal = 1; }
+  if (Object.prototype.hasOwnProperty.call(parsed, 'targetUrl')) data.targetUrl = parsed.targetUrl || null;
+  if (Object.prototype.hasOwnProperty.call(parsed, 'targetChatId')) data.targetChatId = parsed.targetChatId || null;
+  const task = await prisma.$transaction(async tx => {
+    if (kindChanged) {
+      const assignedCount = await tx.userTask.count({ where: { taskId: taskBefore.id } });
+      if (assignedCount > 0) throw conflict('Тип задания нельзя менять после того, как оно стало доступно игрокам. Создайте новое задание, чтобы сохранить историю и защиту от повторной награды.');
+    }
+    return tx.taskDefinition.update({ where: { id: req.params.id }, data: { ...data, ...(kindChanged ? { period: data.period || 'DAILY', goal: data.goal || 1 } : {}) }, include: { _count: { select: { userTasks: true } } } });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   res.json({ task });
+}));
+app.delete('/api/admin/tasks/:id', auth, requireAdmin, asyncRoute(async (req, res) => {
+  await prisma.$transaction(async tx => {
+    const task = await tx.taskDefinition.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    if (!task) throw notFound('Задание не найдено');
+    await tx.userTask.deleteMany({ where: { taskId: task.id } });
+    await tx.taskDefinition.delete({ where: { id: task.id } });
+  });
+  res.json({ ok: true });
 }));
 app.get('/api/admin/achievements', auth, requireAdmin, asyncRoute(async (_req, res) => {
   res.json({ achievements: await prisma.achievement.findMany({ orderBy: { threshold: 'asc' } }) });
@@ -757,18 +903,18 @@ app.get('/api/admin/cosmetics', auth, requireAdmin, asyncRoute(async (_req, res)
   res.json({ cosmetics: await prisma.cosmetic.findMany({ orderBy: { createdAt: 'desc' } }) });
 }));
 app.post('/api/admin/cosmetics', auth, requireAdmin, asyncRoute(async (req, res) => {
-  const data = z.object({ sku: z.string().min(2), type: z.nativeEnum(CosmeticType), name: z.string().min(2), description: z.string(), starsPrice: z.number().int().positive(), preview: z.string().url().optional() }).parse(req.body);
+  const data = z.object({ sku: z.string().min(2).max(64).regex(/^[A-Za-z0-9_-]+$/), type: z.nativeEnum(CosmeticType), name: z.string().min(2).max(80), description: z.string().max(500), starsPrice: z.number().int().min(150).max(999), preview: z.string().max(80).optional() }).parse(req.body);
   res.status(201).json({ cosmetic: await prisma.cosmetic.create({ data }) });
 }));
 app.patch('/api/admin/cosmetics/:id', auth, requireAdmin, asyncRoute(async (req, res) => {
-  const data = z.object({ name: z.string().min(2).optional(), description: z.string().optional(), starsPrice: z.number().int().min(0).max(10000).optional(), active: z.boolean().optional(), preview: z.string().url().nullable().optional() }).refine(v => Object.keys(v).length > 0).parse(req.body);
+  const data = z.object({ name: z.string().min(2).optional(), description: z.string().optional(), starsPrice: z.number().int().min(150).max(999).optional(), active: z.boolean().optional(), preview: z.string().max(80).nullable().optional() }).refine(v => Object.keys(v).length > 0).parse(req.body);
   res.json({ cosmetic: await prisma.cosmetic.update({ where: { id: req.params.id }, data }) });
 }));
 app.get('/api/admin/platform-ledger', auth, requireAdmin, asyncRoute(async (_req, res) => {
   res.json({ rows: await prisma.platformLedger.findMany({ orderBy: { createdAt: 'desc' }, take: 200 }) });
 }));
 app.get('/api/admin/listings', auth, requireAdmin, asyncRoute(async (_req, res) => {
-  const listings = await prisma.listing.findMany({ where: { status: ListingStatus.OPEN }, include: { item: true, seller: { select: { id: true, username: true, firstName: true } } }, orderBy: { createdAt: 'desc' }, take: 200 });
+  const listings = await prisma.listing.findMany({ where: { status: ListingStatus.OPEN }, include: { item: true, seller: { select: { id: true, username: true, firstName: true, equippedNameStyle: true, equippedBadge: true } } }, orderBy: { createdAt: 'desc' }, take: 200 });
   res.json({ listings });
 }));
 app.post('/api/admin/listings/:id/remove', auth, requireAdmin, asyncRoute(async (req, res) => {
@@ -783,11 +929,11 @@ app.post('/api/admin/listings/:id/remove', auth, requireAdmin, asyncRoute(async 
   res.json({ ok: true });
 }));
 app.get('/api/admin/payments', auth, requireAdmin, asyncRoute(async (_req, res) => {
-  const payments = await prisma.paymentOrder.findMany({ include: { user: { select: { username: true, firstName: true, telegramId: true } } }, orderBy: { createdAt: 'desc' }, take: 200 });
+  const payments = await prisma.paymentOrder.findMany({ include: { user: { select: { username: true, firstName: true, telegramId: true, equippedNameStyle: true, equippedBadge: true } } }, orderBy: { createdAt: 'desc' }, take: 200 });
   res.json({ payments: payments.map(p => ({ ...p, user: { ...p.user, telegramId: String(p.user.telegramId) } })) });
 }));
 app.get('/api/admin/ledger', auth, requireAdmin, asyncRoute(async (req, res) => {
-  const rows = await prisma.ledgerEntry.findMany({ include: { user: { select: { username: true, firstName: true, telegramId: true } } }, orderBy: { createdAt: 'desc' }, take: Math.min(Number(req.query.take) || 100, 500) });
+  const rows = await prisma.ledgerEntry.findMany({ include: { user: { select: { username: true, firstName: true, telegramId: true, equippedNameStyle: true, equippedBadge: true } } }, orderBy: { createdAt: 'desc' }, take: Math.min(Number(req.query.take) || 100, 500) });
   res.json({ rows: rows.map(r => ({ ...r, user: { ...r.user, telegramId: String(r.user.telegramId) } })) });
 }));
 
