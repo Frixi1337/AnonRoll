@@ -17,14 +17,15 @@ async function main() {
     const vipUntil = new Date(Date.now() + 10 * 365 * 86400000);
     if (!user.vipUntil || user.vipUntil < vipUntil) await prisma.user.update({ where: { id: user.id }, data: { vipUntil } });
     await prisma.userCosmetic.createMany({ data: cosmetics.map(c => ({ userId: user.id, cosmeticId: c.id })), skipDuplicates: true });
+    const already = await prisma.ledgerEntry.findUnique({ where: { userId_idempotencyKey: { userId: user.id, idempotencyKey: 'admin-grant-777' } } });
     const delta = TARGET_BALANCE - user.anonBalance;
-    if (delta !== 0) {
+    if (!already && delta !== 0) {
       await prisma.$transaction([
         prisma.user.update({ where: { id: user.id }, data: { anonBalance: TARGET_BALANCE } }),
-        prisma.ledgerEntry.create({ data: { userId: user.id, delta, balanceAfter: TARGET_BALANCE, type: LedgerType.ADMIN_ADJUSTMENT, idempotencyKey: `admin-grant-${Date.now()}`, note: 'Выдача администратору: баланс 777' } }),
+        prisma.ledgerEntry.create({ data: { userId: user.id, delta, balanceAfter: TARGET_BALANCE, type: LedgerType.ADMIN_ADJUSTMENT, idempotencyKey: "admin-grant-777", note: 'Выдача администратору: баланс 777' } }),
       ]);
     }
-    console.log(`Админ ${raw}: VIP, косметика (${cosmetics.length}), баланс ${TARGET_BALANCE}`);
+    console.log(`Админ ${raw}: VIP, косметика (${cosmetics.length}), баланс выдан один раз (${TARGET_BALANCE})`);
   }
 }
 main().finally(() => prisma.$disconnect());
