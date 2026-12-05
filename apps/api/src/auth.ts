@@ -25,8 +25,8 @@ export function validateInitData(initData: string, botToken: string, maxAgeSecon
   const age = Math.floor(Date.now() / 1000) - authDate;
   if (age < -60 || age > maxAgeSeconds) throw new Error('Сессия Telegram устарела. Перезапустите приложение.');
 
-  const entries = [...params.entries()].filter(([key]) => key !== 'hash' && key !== 'signature');
-  entries.sort(([a], [b]) => a.localeCompare(b));
+  const entries = [...params.entries()].filter(([key]) => key !== 'hash');
+  entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const dataCheckString = entries.map(([key, value]) => `${key}=${value}`).join('\n');
   const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
   const calculatedHash = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest('hex');

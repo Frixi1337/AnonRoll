@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './env';
 import express, { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -571,7 +571,7 @@ app.post('/api/trades/:id/cancel', auth, asyncRoute(async (req, res) => {
   const user = me(req);
   await prisma.$transaction(async tx => {
     const offer = await tx.tradeOffer.findUnique({ where: { id: req.params.id }, include: { lines: true } });
-    if (!offer || offer.senderId !== user.id || ![TradeStatus.PROPOSED, TradeStatus.CONFIRMING].includes(offer.status)) throw notFound('Активный обмен не найден');
+    if (!offer || offer.senderId !== user.id || !([TradeStatus.PROPOSED, TradeStatus.CONFIRMING] as TradeStatus[]).includes(offer.status)) throw notFound('Активный обмен не найден');
     await tx.tradeOffer.update({ where: { id: offer.id }, data: { status: TradeStatus.CANCELLED } });
     await tx.collectible.updateMany({ where: { id: { in: offer.lines.map(l => l.itemId) }, status: ItemStatus.TRADE_LOCKED }, data: { status: ItemStatus.IN_COLLECTION } });
     await tx.actionLog.create({ data: { userId: user.id, action: 'TRADE_CANCELLED', metadata: { tradeId: offer.id } } });
@@ -949,6 +949,21 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
   res.status(status).json({ error: err.message || 'Внутренняя ошибка сервера' });
 });
 
-const server = app.listen(port, () => console.log(`ANON ROLL API listening on :${port}`));
+async function registerTelegramWebhook() {
+  const url = process.env.WEBHOOK_PUBLIC_URL || '';
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET || '';
+  if (!process.env.BOT_TOKEN || !url.startsWith('https://') || url.includes('example.com') || secret.length < 32 || secret.startsWith('replace-')) {
+    console.warn('Telegram webhook не зарегистрирован: проверьте BOT_TOKEN, WEBHOOK_PUBLIC_URL (https) и TELEGRAM_WEBHOOK_SECRET');
+    return;
+  }
+  try {
+    await telegramBotCall('setWebhook', { url, secret_token: secret, allowed_updates: ['message', 'pre_checkout_query'], drop_pending_updates: false });
+    console.log('Telegram webhook зарегистрирован:', url);
+  } catch (error: any) {
+    console.error('Не удалось зарегистрировать Telegram webhook:', error.message);
+  }
+}
+
+const server = app.listen(port, () => { console.log(`ANON ROLL API listening on :${port}`); void registerTelegramWebhook(); });
 process.on('SIGINT', async () => { server.close(); await prisma.$disconnect(); process.exit(0); });
 process.on('SIGTERM', async () => { server.close(); await prisma.$disconnect(); process.exit(0); });

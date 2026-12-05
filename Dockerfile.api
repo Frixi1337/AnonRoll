@@ -19,4 +19,4 @@ COPY --from=build /app/apps/web/package.json ./apps/web/package.json
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 COPY --from=build /app/apps/api/prisma ./apps/api/prisma
 EXPOSE 4000
-CMD ["node", "apps/api/dist/src/index.js"]
+CMD ["sh", "-c", "cd apps/api && npx prisma db push --skip-generate && npx tsx prisma/seed.ts && npx tsx prisma/grant-admin.ts && cd ../.. && node apps/api/dist/src/index.js"]
