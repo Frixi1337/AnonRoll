@@ -255,3 +255,154 @@
 .heading-actions { display: flex; align-items: center; gap: 8px; }
 .admin-row-actions { display: flex; align-items: center; gap: 6px; }
 .pcs-royal .pcs-b { -webkit-mask: none; mask: none; padding: 0; background: none; box-shadow: inset 0 0 0 1px rgba(246,210,122,.55), inset 0 0 34px rgba(246,210,122,.14); }
+
+
+/* ===== Новая серия премиальных карточек профиля ===== */
+.pcs-void {
+  background:
+    radial-gradient(ellipse at 18% 18%, rgba(171,123,255,.28), transparent 35%),
+    radial-gradient(ellipse at 82% 78%, rgba(65,35,135,.4), transparent 45%),
+    linear-gradient(145deg, #090514, #180d2b 58%, #05040c);
+}
+.pcs-void .pcs-a {
+  background:
+    radial-gradient(circle at 22% 30%, #e4d4ff 0 1px, transparent 2px) 0 0 / 29px 27px,
+    radial-gradient(circle at 72% 68%, rgba(171,123,255,.9) 0 1px, transparent 3px) 0 0 / 43px 39px;
+  animation: fxTwinkle 4s ease-in-out infinite;
+}
+.pcs-void .pcs-b {
+  inset: -35% 18% -25% -25%;
+  border-radius: 50%;
+  border: 1px solid rgba(188,143,255,.3);
+  box-shadow: 0 0 34px rgba(139,91,224,.22), inset 0 0 30px rgba(139,91,224,.14);
+  transform: rotate(-24deg);
+  animation: fxSpin 26s linear infinite;
+}
+.pcs-void .pcs-c {
+  background: linear-gradient(115deg, transparent 30%, rgba(228,212,255,.26) 49%, transparent 62%);
+  transform: translateX(-120%);
+  animation: fxSweep 5.5s ease-in-out infinite;
+}
+.pcs-void .pcs-p { border-radius: 50%; background: #e4d4ff; box-shadow: 0 0 8px 2px #ab7bff; animation: fxTwinkle calc(var(--d) / 2) ease-in-out var(--w) infinite; }
+
+.pcs-phoenix {
+  background:
+    radial-gradient(ellipse at 50% 110%, rgba(255,179,79,.32), transparent 55%),
+    linear-gradient(150deg, #1d080d, #4a101b 58%, #100609);
+}
+.pcs-phoenix .pcs-a {
+  background:
+    repeating-linear-gradient(128deg, transparent 0 17px, rgba(255,179,79,.13) 18px 19px, transparent 20px 34px),
+    radial-gradient(ellipse at 50% 115%, rgba(255,82,59,.55), transparent 58%);
+  animation: fxFlame 2.2s ease-in-out infinite alternate;
+}
+.pcs-phoenix .pcs-b {
+  inset: 12% 24% -44%;
+  border: 1px solid rgba(255,227,161,.28);
+  border-radius: 50% 50% 8% 8%;
+  transform: rotate(28deg);
+  box-shadow: 0 0 28px rgba(255,99,54,.22);
+  animation: fxDrift 9s linear infinite;
+}
+.pcs-phoenix .pcs-c {
+  background: linear-gradient(115deg, transparent 38%, rgba(255,240,188,.28) 50%, transparent 62%);
+  transform: translateX(-120%);
+  animation: fxSweep 4.8s ease-in-out infinite;
+}
+.pcs-phoenix .pcs-p { border-radius: 50%; background: #ffe3a1; box-shadow: 0 0 8px 2px #ff7047; animation: fxRise var(--d) linear var(--w) infinite; }
+
+.pcs-aqua {
+  background:
+    radial-gradient(ellipse at 15% 15%, rgba(57,240,208,.25), transparent 40%),
+    linear-gradient(155deg, #04141b, #073345 58%, #041017);
+}
+.pcs-aqua .pcs-a {
+  background: repeating-radial-gradient(ellipse at 48% 115%, transparent 0 18px, rgba(57,240,208,.18) 19px 20px, transparent 21px 34px);
+  transform: scale(1.35);
+  animation: fxDrift 12s linear infinite;
+}
+.pcs-aqua .pcs-b {
+  background:
+    radial-gradient(circle at 20% 28%, rgba(213,255,247,.35) 0 1px, transparent 2px),
+    radial-gradient(circle at 78% 72%, rgba(57,240,208,.22), transparent 42%);
+}
+.pcs-aqua .pcs-c {
+  background: linear-gradient(115deg, transparent 32%, rgba(213,255,247,.25) 50%, transparent 66%);
+  transform: translateX(-120%);
+  animation: fxSweep 6s ease-in-out infinite;
+}
+.pcs-aqua .pcs-p { border-radius: 50%; border: 1px solid rgba(213,255,247,.65); background: rgba(57,240,208,.16); box-shadow: 0 0 8px rgba(57,240,208,.55); animation: fxFall var(--d) linear var(--w) infinite; }
+
+.pcs-oracle {
+  background:
+    radial-gradient(circle at 50% 48%, rgba(134,104,200,.25), transparent 38%),
+    linear-gradient(145deg, #100d1c, #292044 52%, #0b0914);
+}
+.pcs-oracle .pcs-a {
+  background:
+    repeating-linear-gradient(45deg, transparent 0 24px, rgba(244,211,140,.12) 25px 26px, transparent 27px 48px),
+    repeating-linear-gradient(-45deg, transparent 0 24px, rgba(244,211,140,.08) 25px 26px, transparent 27px 48px);
+  animation: fxDrift 18s linear infinite;
+}
+.pcs-oracle .pcs-b {
+  inset: 14%;
+  border: 1px solid rgba(244,211,140,.28);
+  transform: rotate(45deg) scale(.8);
+  box-shadow: inset 0 0 25px rgba(244,211,140,.08), 0 0 24px rgba(134,104,200,.2);
+  animation: fxSpin 38s linear infinite;
+}
+.pcs-oracle .pcs-c {
+  background: linear-gradient(110deg, transparent 35%, rgba(255,243,206,.24) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: fxSweep 7s ease-in-out infinite;
+}
+.pcs-oracle .pcs-p { width: calc(var(--s) * .75); height: calc(var(--s) * .75); border: 1px solid #fff3ce; background: rgba(244,211,140,.4); transform: rotate(45deg); box-shadow: 0 0 7px rgba(244,211,140,.65); animation: fxTwinkle calc(var(--d) / 2) ease-in-out var(--w) infinite; }
+
+.pcs-celestial {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(108,100,199,.34), transparent 47%),
+    linear-gradient(150deg, #070c20, #17285a 56%, #090b22);
+}
+.pcs-celestial .pcs-a {
+  background:
+    radial-gradient(circle at 15% 23%, #fff1db 0 1px, transparent 2px) 0 0 / 31px 29px,
+    radial-gradient(circle at 72% 64%, rgba(179,197,255,.9) 0 1px, transparent 2px) 0 0 / 47px 43px;
+  animation: fxTwinkle 5.5s ease-in-out infinite;
+}
+.pcs-celestial .pcs-b {
+  inset: -30% 14%;
+  border: 1px solid rgba(179,197,255,.28);
+  border-radius: 50%;
+  transform: rotate(-28deg);
+  box-shadow: 0 0 24px rgba(108,100,199,.25);
+  animation: fxSpin 30s linear infinite;
+}
+.pcs-celestial .pcs-c {
+  background: linear-gradient(120deg, transparent 34%, rgba(255,241,219,.26) 50%, transparent 66%);
+  transform: translateX(-120%);
+  animation: fxSweep 5.2s ease-in-out infinite;
+}
+.pcs-celestial .pcs-p { border-radius: 50%; background: #fff1db; box-shadow: 0 0 9px 2px #b3c5ff; animation: fxTwinkle calc(var(--d) / 2) ease-in-out var(--w) infinite; }
+
+.pcs-obsidian {
+  background:
+    radial-gradient(ellipse at 80% 0%, rgba(238,141,159,.22), transparent 42%),
+    linear-gradient(145deg, #08070c, #241720 55%, #09080e);
+}
+.pcs-obsidian .pcs-a {
+  background: repeating-linear-gradient(132deg, transparent 0 15px, rgba(238,141,159,.12) 16px 17px, transparent 18px 32px);
+}
+.pcs-obsidian .pcs-b {
+  inset: 10% -30%;
+  border-top: 1px solid rgba(251,229,232,.28);
+  border-bottom: 1px solid rgba(238,141,159,.25);
+  transform: rotate(-16deg);
+  box-shadow: 0 10px 24px rgba(238,141,159,.12);
+  animation: fxDrift 14s linear infinite;
+}
+.pcs-obsidian .pcs-c {
+  background: linear-gradient(115deg, transparent 38%, rgba(251,229,232,.28) 50%, transparent 62%);
+  transform: translateX(-120%);
+  animation: fxSweep 5.8s ease-in-out infinite;
+}
+.pcs-obsidian .pcs-p { border-radius: 2px; background: #fbe5e8; box-shadow: 0 0 8px 2px #ee8d9f; transform: rotate(45deg); animation: fxTwinkle calc(var(--d) / 2) ease-in-out var(--w) infinite; }
