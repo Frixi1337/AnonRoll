@@ -406,3 +406,10 @@
   animation: fxSweep 5.8s ease-in-out infinite;
 }
 .pcs-obsidian .pcs-p { border-radius: 2px; background: #fbe5e8; box-shadow: 0 0 8px 2px #ee8d9f; transform: rotate(45deg); animation: fxTwinkle calc(var(--d) / 2) ease-in-out var(--w) infinite; }
+
+
+/* ---------- Кузница: понятное восстановление при ошибке API ---------- */
+.craft-error { margin: 20px 0; padding: 18px; border: 1px solid rgba(248, 113, 113, .32); border-radius: 18px; background: linear-gradient(145deg, rgba(127, 29, 29, .16), rgba(20, 12, 30, .72)); }
+.craft-error b { display: block; color: #ffd1d1; font-size: 14px; }
+.craft-error p { margin: 9px 0 14px; color: #b6adc8; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.craft-error .btn-secondary { min-height: 40px; }
