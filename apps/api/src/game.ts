@@ -23,6 +23,7 @@ export function pickRarity(): Rarity {
 export function generateCode() {
   const digits = crypto.randomInt(0, 100_000_000).toString().padStart(8, '0');
   // +888 is a fictional in-game prefix; this string is never used for calls or Telegram accounts.
+  // Реальные выпадения создаются в numbers.ts: цифры подбираются под редкость.
   return `+888 · ${digits.slice(0, 4)} ${digits.slice(4)}`;
 }
 
@@ -80,7 +81,7 @@ export async function unlockAchievements(tx: Prisma.TransactionClient, userId: s
     tx.roll.count({ where: { userId, status: RollStatus.SAVED, rarity: { in: ['RARE', 'EPIC', 'LEGENDARY', 'MYTHIC'] } } }),
     tx.listing.count({ where: { sellerId: userId, status: 'SOLD' } }),
     tx.listing.count({ where: { buyerId: userId, status: 'SOLD' } }),
-    tx.collectible.findMany({ where: { ownerId: userId }, distinct: ['rarity'], select: { rarity: true } }),
+    tx.collectible.findMany({ where: { ownerId: userId, status: { not: 'BURNED' } }, distinct: ['rarity'], select: { rarity: true } }),
     tx.activityDay.count({ where: { userId } }),
   ]);
   const stats: Record<string, number> = {
