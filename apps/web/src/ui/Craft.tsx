@@ -11,6 +11,9 @@ const sleep = (ms: number) => new Promise(resolve => window.setTimeout(resolve, 
 
 export function CraftScreen({ onClose, onChanged, notify, haptic }: { onClose: () => void; onChanged: () => void; notify: (m: string) => void; haptic: (style?: string) => void }) {
   const [info, setInfo] = useState<Info | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const loadSequence = useRef(0);
   const [tier, setTier] = useState('COMMON');
   const [items, setItems] = useState<any[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
@@ -20,11 +23,28 @@ export function CraftScreen({ onClose, onChanged, notify, haptic }: { onClose: (
   const snapshot = useRef<any[]>([]);
 
   const load = async (t: string) => {
-    const [i, c] = await Promise.all([api<Info>('/api/craft'), api(`/api/collection?rarity=${t}&sort=newest`)]);
-    setInfo(i);
-    setItems((c.items || []).filter((x: any) => x.status === 'IN_COLLECTION'));
+    const sequence = ++loadSequence.current;
+    setLoading(true);
+    setLoadError('');
+    try {
+      const [i, c] = await Promise.all([api<Info>('/api/craft'), api(`/api/collection?rarity=${t}&sort=newest`)]);
+      if (sequence !== loadSequence.current) return;
+      setInfo(i);
+      setItems((c.items || []).filter((x: any) => x.status === 'IN_COLLECTION'));
+    } catch (error: any) {
+      if (sequence === loadSequence.current) setLoadError(error?.message || 'Не удалось загрузить данные кузницы');
+      throw error;
+    } finally {
+      if (sequence === loadSequence.current) setLoading(false);
+    }
   };
-  useEffect(() => { setPicked([]); load(tier).catch(e => notify(e.message)); }, [tier]);
+  useEffect(() => {
+    setPicked([]);
+    setInfo(null);
+    setItems([]);
+    load(tier).catch(e => notify(e.message));
+    return () => { loadSequence.current++; };
+  }, [tier]);
 
   const recipe = info?.recipes.find(r => r.from === tier);
   const pickedItems = useMemo(() => picked.map(id => items.find(x => x.id === id)).filter(Boolean), [picked, items]);
@@ -73,7 +93,15 @@ export function CraftScreen({ onClose, onChanged, notify, haptic }: { onClose: (
         <b>{rarityLabel[r.from]}</b><small>{info?.counts[r.from] || 0} шт</small>
       </button>)}</div>
 
-      {recipe && <>
+      {loadError && <section className="craft-error" role="alert">
+        <b>Кузница не смогла загрузить данные</b>
+        <p>{loadError}</p>
+        <button className="btn-secondary" disabled={loading} onClick={() => load(tier).catch(e => notify(e.message))}>
+          {loading ? 'ЗАГРУЖАЕМ…' : 'ПОВТОРИТЬ'}
+        </button>
+      </section>}
+      {loading && !info && !loadError && <p className="craft-empty">Подключаем кузницу и загружаем твою коллекцию…</p>}
+      {!loadError && recipe && <>
         <section className={`forge ${phase}`} style={{ '--rc': color } as CSSProperties}>
           <div className="forge-slots">{Array.from({ length: recipe.need }).map((_, i) => {
             const it: any = pickedItems[i];
