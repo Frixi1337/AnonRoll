@@ -27,6 +27,14 @@ test('code formatting round-trips', () => {
   assert.equal(digitsOf('+888 · 1234 5678'), '12345678');
 });
 
-test('craft chance decreases as the result gets rarer', () => {
+test('craft recipes require three same-rarity items and advance one tier', () => {
+  assert.deepEqual(craftRecipes, [
+    { from: 'COMMON', next: 'UNCOMMON', need: 3, chance: 60 },
+    { from: 'UNCOMMON', next: 'RARE', need: 3, chance: 45 },
+    { from: 'RARE', next: 'EPIC', need: 3, chance: 30 },
+    { from: 'EPIC', next: 'LEGENDARY', need: 3, chance: 18 },
+    { from: 'LEGENDARY', next: 'MYTHIC', need: 3, chance: 7 },
+  ]);
+  assert.equal(craftRecipes.some(recipe => recipe.from === 'MYTHIC'), false);
   for (let i = 1; i < craftRecipes.length; i++) assert.ok(craftRecipes[i].chance < craftRecipes[i - 1].chance);
 });
