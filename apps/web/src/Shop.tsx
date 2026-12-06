@@ -4,10 +4,10 @@ import { CosmeticPreview, FramedAvatar, Nick, SLOT_BY_TYPE, SLOT_TITLE, TYPE_TIT
 import type { Slot } from './cosmetics';
 
 const TABS: [string, string][] = [
-  ['ALL', 'Все'], ['VIP', 'VIP'], ['FRAME', 'Рамки'], ['NAME_STYLE', 'Ники'], ['BADGE', 'Значки'], ['THEME', 'Темы'], ['EFFECT', 'Эффекты'], ['BUNDLE', 'Наборы'],
+  ['ALL', 'Все'], ['VIP', 'VIP'], ['FRAME', 'Рамки'], ['NAME_STYLE', 'Ники'], ['PROFILE_CARD', 'Карточки'], ['NUMBER_STYLE', 'Номера'], ['BADGE', 'Значки'], ['THEME', 'Темы'], ['EFFECT', 'Эффекты'], ['BUNDLE', 'Наборы'],
 ];
-const SLOTS: Slot[] = ['frame', 'nameStyle', 'badge', 'theme', 'effect'];
-const SLOT_TYPE: Record<Slot, string> = { frame: 'FRAME', nameStyle: 'NAME_STYLE', badge: 'BADGE', theme: 'THEME', effect: 'EFFECT' };
+const SLOTS: Slot[] = ['frame', 'nameStyle', 'card', 'numberStyle', 'badge', 'theme', 'effect'];
+const SLOT_TYPE: Record<Slot, string> = { frame: 'FRAME', nameStyle: 'NAME_STYLE', badge: 'BADGE', theme: 'THEME', effect: 'EFFECT', card: 'PROFILE_CARD', numberStyle: 'NUMBER_STYLE' };
 const VIP_PERKS = ['Эксклюзивные рамка, тема, эффект и значок', 'Расширенная статистика в профиле', 'Действует 30 дней, без автопродления'];
 const dateRu = (iso?: string) => iso ? new Date(iso).toLocaleDateString('ru-RU') : '';
 
@@ -68,13 +68,13 @@ export function ShopScreen({ shop, user, busy, onClose, onBuy, onEquip, onUnequi
         </div>
       </article>)}</div>
       {!items.length && <p style={{ color: '#8f8aa6', textAlign: 'center', padding: 30 }}>В этом разделе пока ничего нет.</p>}
-      <p style={{ color: '#6f6a86', fontSize: 11, lineHeight: 1.5, marginTop: 18 }}>Оплата проходит через Telegram Stars. ANON — внутриигровая валюта, её нельзя купить за Stars или вывести. Stars оплачивают только VIP и визуальные предметы.</p>
+      <p style={{ color: '#6f6a86', fontSize: 11, lineHeight: 1.5, marginTop: 18 }}>Оплата проходит через Telegram Stars. ANON — внутриигровая валюта: её можно купить за Stars («+» рядом с балансом), но нельзя вывести или обменять обратно.</p>
     </div>
   </div>;
 }
 
 type SettingsProps = {
-  shop: any; user: any; settings: any; sound: boolean; busy: boolean;
+  shop: any; user: any; settings: any; sound: boolean; music: boolean; onMusic: (v: boolean) => void; busy: boolean;
   onClose: () => void; onOpenShop: () => void; onSound: (v: boolean) => void;
   onEquip: (sku: string) => void; onUnequip: (slot: Slot) => void; onToggle: (key: string, value: boolean) => void;
 };
@@ -86,7 +86,7 @@ const TOGGLES: [string, string, string][] = [
   ['showCosmetics', 'Показывать мою косметику', 'Рамка, значок и стиль ника видны другим игрокам.'],
 ];
 
-export function ProfileSettings({ shop, user, settings, sound, busy, onClose, onOpenShop, onSound, onEquip, onUnequip, onToggle }: SettingsProps) {
+export function ProfileSettings({ shop, user, settings, sound, music, onMusic, busy, onClose, onOpenShop, onSound, onEquip, onUnequip, onToggle }: SettingsProps) {
   const owned: any[] = (shop?.owned || []).map((o: any) => o.cosmetic).filter(Boolean);
   const equipped = shop?.equipped || {};
   const vipActive = !!shop?.vipActive;
@@ -132,6 +132,7 @@ export function ProfileSettings({ shop, user, settings, sound, busy, onClose, on
       <section className="set-section">
         <h4>Приложение</h4>
         <div className="toggle-row"><div><b>Звуки</b><small>Звук прокрутки и событий.</small></div><button className={`switch ${sound ? 'on' : ''}`} onClick={() => onSound(!sound)} aria-label="Звуки" /></div>
+        <div className="toggle-row"><div><b>Музыка</b><small>Фоновая мелодия в игре.</small></div><button className={`switch ${music ? 'on' : ''}`} onClick={() => onMusic(!music)} aria-label="Музыка" /></div>
       </section>
       <div style={{ height: 24 }} />
     </div>
