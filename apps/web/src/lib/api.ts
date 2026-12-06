@@ -27,7 +27,10 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
   if (options.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
   const response = await fetch(`${API}${path}`, { ...options, headers });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || `Ошибка ${response.status}`);
+  if (!response.ok) {
+    const fields = data.details?.fieldErrors ? Object.values(data.details.fieldErrors as Record<string, string[]>).flat().join('. ') : '';
+    throw new Error(fields || data.error || `Ошибка ${response.status}`);
+  }
   return data as T;
 }
 
