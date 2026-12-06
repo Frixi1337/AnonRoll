@@ -92,6 +92,29 @@ async function main() {
     { sku: 'CARD_NEBULA', type: CosmeticType.PROFILE_CARD, name: 'Туманность', description: 'Мерцающие звёзды и облака космического газа.', starsPrice: 799, preview: 'card-nebula' },
     { sku: 'CARD_INFERNO', type: CosmeticType.PROFILE_CARD, name: 'Пламя', description: 'Раскалённая лава и поднимающиеся искры.', starsPrice: 899, preview: 'card-inferno' },
     { sku: 'CARD_DIAMOND', type: CosmeticType.PROFILE_CARD, name: 'Алмазная грань', description: 'Призматическая голограмма с бегущими бликами.', starsPrice: 999, preview: 'card-diamond' },
+    // Дополнительные рамки, темы, эффекты и знаки — во всех разделах магазина есть выбор.
+    { sku: 'FRAME_OBSIDIAN', type: CosmeticType.FRAME, name: 'Обсидиановый обод', description: 'Графитовая рамка с фиолетовым свечением по граням.', starsPrice: 299, preview: 'obsidian-frame' },
+    { sku: 'FRAME_AMETHYST', type: CosmeticType.FRAME, name: 'Аметистовая корона', description: 'Кристальная сиреневая рамка с мерцающими гранями.', starsPrice: 499, preview: 'amethyst' },
+    { sku: 'FRAME_ARCTIC', type: CosmeticType.FRAME, name: 'Арктический свет', description: 'Холодное бирюзовое кольцо с ледяными бликами.', starsPrice: 699, preview: 'arctic' },
+    { sku: 'THEME_MIDNIGHT', type: CosmeticType.THEME, name: 'Синяя полночь', description: 'Глубокая ночная тема с сапфировыми акцентами.', starsPrice: 299, preview: 'midnight' },
+    { sku: 'THEME_CELESTIAL', type: CosmeticType.THEME, name: 'Небесный атлас', description: 'Звёздно-синяя палитра с мягким золотым свечением.', starsPrice: 499, preview: 'celestial' },
+    { sku: 'THEME_EMBER', type: CosmeticType.THEME, name: 'Жаркое затмение', description: 'Тёмная огненная тема с янтарными акцентами.', starsPrice: 699, preview: 'ember' },
+    { sku: 'EFFECT_CHROMA', type: CosmeticType.EFFECT, name: 'Хроматический импульс', description: 'Переливающиеся бирюзовые и фиолетовые вспышки.', starsPrice: 299, preview: 'chroma' },
+    { sku: 'EFFECT_VOID', type: CosmeticType.EFFECT, name: 'Эхо пустоты', description: 'Тёмная аура с фиолетовой энергией и частицами.', starsPrice: 499, preview: 'void' },
+    { sku: 'EFFECT_METEOR', type: CosmeticType.EFFECT, name: 'Метеорный след', description: 'Золотистые искры и огненный след вокруг результата.', starsPrice: 799, preview: 'meteor' },
+    { sku: 'BADGE_PHOENIX', type: CosmeticType.BADGE, name: 'Герб Феникса', description: 'Золотой знак возрождения в алом ореоле.', starsPrice: 399, preview: 'phoenix' },
+    { sku: 'BADGE_ORBIT', type: CosmeticType.BADGE, name: 'Орбитальный знак', description: 'Сапфировая эмблема с кольцами орбиты.', starsPrice: 599, preview: 'orbit' },
+    { sku: 'BADGE_CROWN', type: CosmeticType.BADGE, name: 'Корона коллекционера', description: 'Полированный золотой знак редкого коллекционера.', starsPrice: 799, preview: 'crown' },
+    { sku: 'NAME_STYLE_PLASMA', type: CosmeticType.NAME_STYLE, name: 'Плазменный поток', description: 'Живой градиент фуксии, индиго и электрического циана.', starsPrice: 399, preview: 'name-plasma' },
+    { sku: 'NAME_STYLE_SILVER', type: CosmeticType.NAME_STYLE, name: 'Серебряный хром', description: 'Холодный металлический блеск и мягкий световой пробег.', starsPrice: 599, preview: 'name-silver' },
+    { sku: 'NAME_STYLE_CELESTIAL', type: CosmeticType.NAME_STYLE, name: 'Звёздный титул', description: 'Сочетание лунного золота и небесного сапфира.', starsPrice: 899, preview: 'name-celestial' },
+    // Новая коллекция карточек профиля: каждая имеет отдельный фон и анимацию.
+    { sku: 'CARD_VOID', type: CosmeticType.PROFILE_CARD, name: 'Пустотный дворец', description: 'Чёрно-фиолетовая бездна, орбитальные кольца и мерцающие звёзды.', starsPrice: 399, preview: 'card-void' },
+    { sku: 'CARD_PHOENIX', type: CosmeticType.PROFILE_CARD, name: 'Восхождение Феникса', description: 'Огненно-алый фон, золотые перья света и летящие искры.', starsPrice: 499, preview: 'card-phoenix' },
+    { sku: 'CARD_AQUA', type: CosmeticType.PROFILE_CARD, name: 'Бездна океана', description: 'Глубокая бирюза, световые волны и пузырьки подводного мира.', starsPrice: 599, preview: 'card-aqua' },
+    { sku: 'CARD_ORACLE', type: CosmeticType.PROFILE_CARD, name: 'Золотой оракул', description: 'Аметистовая геометрия, тонкая золотая сетка и древний блеск.', starsPrice: 699, preview: 'card-oracle' },
+    { sku: 'CARD_CELESTIAL', type: CosmeticType.PROFILE_CARD, name: 'Небесный трон', description: 'Сапфировая галактика с орбитами, звёздами и лунным светом.', starsPrice: 799, preview: 'card-celestial' },
+    { sku: 'CARD_OBSIDIAN', type: CosmeticType.PROFILE_CARD, name: 'Розовый обсидиан', description: 'Графитовый карбон, розовые кристаллические жилы и металлический блик.', starsPrice: 899, preview: 'card-obsidian' },
     // Оформление номера на витрине профиля и в топе.
     { sku: 'NUM_STEEL', type: CosmeticType.NUMBER_STYLE, name: 'Сталь', description: 'Штрихованная стальная табличка.', starsPrice: 150, preview: 'num-steel' },
     { sku: 'NUM_CRIMSON', type: CosmeticType.NUMBER_STYLE, name: 'Алый номер', description: 'Чёрная табличка с алыми светящимися цифрами.', starsPrice: 199, preview: 'num-crimson' },
@@ -104,7 +127,7 @@ async function main() {
     { sku: 'NUM_INFERNO', type: CosmeticType.NUMBER_STYLE, name: 'Огненный', description: 'Раскалённые цифры с мерцающим жаром.', starsPrice: 899, preview: 'num-inferno' },
     { sku: 'NUM_DIAMOND', type: CosmeticType.NUMBER_STYLE, name: 'Алмазный', description: 'Призматические блики и искры на гранях.', starsPrice: 999, preview: 'num-diamond' },
   ];
-  for (const cosmetic of cosmetics) await prisma.cosmetic.upsert({ where: { sku: cosmetic.sku }, create: cosmetic, update: cosmetic });
+  for (const cosmetic of cosmetics) await prisma.cosmetic.upsert({ where: { sku: cosmetic.sku }, create: cosmetic, update: { ...cosmetic, active: true } });
   console.log('Seed complete');
   await reclassifyExisting();
 }
