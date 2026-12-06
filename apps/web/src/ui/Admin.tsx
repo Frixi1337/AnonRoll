@@ -25,7 +25,7 @@ export function AdminTaskForm({ notify, onCreated }: { notify: (m: string) => vo
     setBusy(true);
     try {
       const body: Record<string, unknown> = {
-        code: \`TASK_\${Date.now().toString(36).toUpperCase()}\`, title: title.trim(),
+        code: `TASK_${Date.now().toString(36).toUpperCase()}`, title: title.trim(),
         description: desc.trim() || (kind === 'BOT_START' ? 'Запустите бота и вернитесь за наградой.' : 'Подпишитесь на канал и нажмите «Проверить».'),
         kind, period: 'DAILY', event: 'SPIN', goal: 1, targetUrl: url.trim(), rewardAnon, rewardSpins, active: true,
       };
@@ -58,8 +58,8 @@ export function AdminTaskForm({ notify, onCreated }: { notify: (m: string) => vo
 
 export function AdminTaskDelete({ task, onDeleted, notify }: { task: any; onDeleted: (id: string) => void; notify: (m: string) => void }) {
   return <button className="admin-remove" aria-label="Удалить" onClick={async () => {
-    if (!window.confirm(\`Удалить задание «\${task.title}»?\`)) return;
-    try { await api(\`/api/admin/tasks/\${task.id}\`, { method: 'DELETE' }); onDeleted(task.id); notify('Задание удалено'); } catch (e: any) { notify(e.message); }
+    if (!window.confirm(`Удалить задание «${task.title}»?`)) return;
+    try { await api(`/api/admin/tasks/${task.id}`, { method: 'DELETE' }); onDeleted(task.id); notify('Задание удалено'); } catch (e: any) { notify(e.message); }
   }}><Trash2 size={13} /></button>;
 }
 
@@ -74,21 +74,21 @@ export function AdminCurrency({ notify }: { notify: (m: string) => void }) {
   const [busy, setBusy] = useState(false);
 
   async function find() {
-    try { const data = await api(\`/api/admin/users?q=\${encodeURIComponent(q.trim())}\`); setUsers(data.users); setTarget(null); if (!data.users.length) notify('Игрок не найден'); }
+    try { const data = await api(`/api/admin/users?q=${encodeURIComponent(q.trim())}`); setUsers(data.users); setTarget(null); if (!data.users.length) notify('Игрок не найден'); }
     catch (e: any) { notify(e.message); }
   }
   async function apply(action: 'ADD' | 'REMOVE') {
     const value = Number(amount);
     if (!target) return notify('Сначала выбери игрока');
     if (!Number.isInteger(value) || value < 1) return notify('Укажи количество целым числом');
-    const who = target.username ? \`@\${target.username}\` : target.firstName;
-    if (!window.confirm(\`\${action === 'ADD' ? 'Начислить' : 'Списать'} \${money(value)} \${currency === 'ANON' ? 'ANON' : 'прокруток'} — \${who}?\`)) return;
+    const who = target.username ? `@${target.username}` : target.firstName;
+    if (!window.confirm(`${action === 'ADD' ? 'Начислить' : 'Списать'} ${money(value)} ${currency === 'ANON' ? 'ANON' : 'прокруток'} — ${who}?`)) return;
     setBusy(true);
     try {
       const data = await post('/api/admin/adjust', { userId: target.id, currency, action, amount: value, note: note.trim() || undefined });
       const updated = { ...target, anonBalance: data.anonBalance, extraSpins: data.extraSpins };
       setTarget(updated); setUsers(prev => prev.map(u => u.id === updated.id ? updated : u));
-      notify(\`\${data.applied > 0 ? 'Начислено' : 'Списано'}: \${money(Math.abs(data.applied))}. Баланс: \${money(data.anonBalance)} ANON\`);
+      notify(`${data.applied > 0 ? 'Начислено' : 'Списано'}: ${money(Math.abs(data.applied))}. Баланс: ${money(data.anonBalance)} ANON`);
     } catch (e: any) { notify(e.message); }
     finally { setBusy(false); }
   }
@@ -96,7 +96,7 @@ export function AdminCurrency({ notify }: { notify: (m: string) => void }) {
   return <div className="adm-form">
     <div className="trade-search"><input placeholder="Имя, @username или Telegram ID" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && find()} /><button className="btn-secondary" onClick={find}>НАЙТИ</button></div>
     {users.length > 0 && <div className="adm-users">{users.map(u => <button key={u.id} className={target?.id === u.id ? 'on' : ''} onClick={() => setTarget(u)}>
-      <span><b>{u.username ? \`@\${u.username}\` : u.firstName}</b><small>ID {u.telegramId}</small></span><strong>{money(u.anonBalance)} <small>ANON</small></strong>
+      <span><b>{u.username ? `@${u.username}` : u.firstName}</b><small>ID {u.telegramId}</small></span><strong>{money(u.anonBalance)} <small>ANON</small></strong>
     </button>)}</div>}
     {target && <>
       <div className="adm-chips">
@@ -142,7 +142,7 @@ export function AdminBroadcast({ notify }: { notify: (m: string) => void }) {
   async function send(test: boolean) {
     if (!text.trim()) return notify('Напиши текст рассылки');
     const count = audience === 'all' ? state?.audience.all : state?.audience.started;
-    if (!test && !window.confirm(\`Отправить сообщение игрокам (\${count ?? '?'})? Отменить рассылку после запуска нельзя.\`)) return;
+    if (!test && !window.confirm(`Отправить сообщение игрокам (${count ?? '?'})? Отменить рассылку после запуска нельзя.`)) return;
     setBusy(true);
     try {
       await post('/api/admin/broadcasts', payload(test));
@@ -170,8 +170,8 @@ export function AdminBroadcast({ notify }: { notify: (m: string) => void }) {
       <button className="btn-secondary" disabled={busy} onClick={() => send(true)}>ТЕСТ МНЕ</button>
       <button className="btn-primary" disabled={busy || !!running} onClick={() => send(false)}><Send size={15} /> {running ? 'ИДЁТ РАССЫЛКА' : 'ОТПРАВИТЬ'}</button>
     </div>
-    {!!state?.broadcasts.length && <div className="adm-history">{state.broadcasts.map(b => <div key={b.id} className={\`adm-bc \${b.status.toLowerCase()}\`}>
-      <div><b>{b.text.length > 60 ? \`\${b.text.slice(0, 60)}…\` : b.text}</b><small>{new Date(b.createdAt).toLocaleString('ru-RU')} · отправлено {b.sent}/{b.total}{b.blocked ? \` · блок: \${b.blocked}\` : ''}{b.failed ? \` · ошибок: \${b.failed}\` : ''}</small><span className="adm-bar"><i style={{ width: \`\${b.total ? Math.min(100, ((b.sent + b.blocked + b.failed) / b.total) * 100) : 0}%\` }} /></span></div>
+    {!!state?.broadcasts.length && <div className="adm-history">{state.broadcasts.map(b => <div key={b.id} className={`adm-bc ${b.status.toLowerCase()}`}>
+      <div><b>{b.text.length > 60 ? `${b.text.slice(0, 60)}…` : b.text}</b><small>{new Date(b.createdAt).toLocaleString('ru-RU')} · отправлено {b.sent}/{b.total}{b.blocked ? ` · блок: ${b.blocked}` : ''}{b.failed ? ` · ошибок: ${b.failed}` : ''}</small><span className="adm-bar"><i style={{ width: `${b.total ? Math.min(100, ((b.sent + b.blocked + b.failed) / b.total) * 100) : 0}%` }} /></span></div>
       <em>{STATUS[b.status] || b.status}</em>
     </div>)}</div>}
   </div>;
