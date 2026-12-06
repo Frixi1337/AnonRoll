@@ -20,6 +20,7 @@ const app = express();
 app.set('trust proxy', 1);
 const port = Number(process.env.API_PORT || 4000);
 const WEB_ORIGIN = process.env.WEB_ORIGIN || 'http://localhost:5173';
+const API_BUILD = process.env.RAILWAY_GIT_COMMIT_SHA || process.env.OTEL_SERVICE_VERSION || process.env.SOURCE_VERSION || 'local';
 const BASE_DAILY_SPINS = 20;
 const VIP_DAILY_SPINS = 100;
 const MARKET_FEE_PERCENT = 5;
@@ -36,6 +37,12 @@ if (process.env.NODE_ENV === 'production') {
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors({ origin: WEB_ORIGIN.split(',').map(s => s.trim()), credentials: false }));
 app.use(express.json({ limit: '1mb' }));
+app.use((_req, res, next) => {
+  res.setHeader('X-AnonRoll-Service', 'anon-roll-api');
+  res.setHeader('X-AnonRoll-Build', API_BUILD);
+  res.setHeader('Access-Control-Expose-Headers', 'X-AnonRoll-Service, X-AnonRoll-Build');
+  next();
+});
 
 class HttpError extends Error {
   status: number;
@@ -90,7 +97,25 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
-app.get('/health', (_req, res) => res.json({ ok: true, service: 'anon-roll-api' }));
+const healthPayload = () => ({
+  ok: true,
+  service: 'anon-roll-api',
+  build: API_BUILD,
+  features: { craft: { read: true, write: true }, profileFeatured: true, anonPacks: true },
+});
+app.get('/health', (_req, res) => res.json(healthPayload()));
+// Public API health endpoint lets the Mini App verify that the reverse proxy reaches the API.
+app.get('/api/health', (_req, res) => res.json(healthPayload()));
+
+// Register the craft catalogue near the top-level routes so API deployment checks can
+// verify this endpoint independently from the rest of the player UI.
+app.get('/api/craft', auth, asyncRoute(async (req, res) => {
+  const user = me(req);
+  const grouped = await prisma.collectible.groupBy({ by: ['rarity'], where: { ownerId: user.id, status: ItemStatus.IN_COLLECTION }, _count: { _all: true } });
+  const counts: Record<string, number> = {};
+  for (const g of grouped) counts[g.rarity] = g._count._all;
+  res.json({ recipes: craftRecipes, counts });
+}));
 
 app.get('/api/bootstrap', auth, asyncRoute(async (req, res) => {
   const user = me(req);
@@ -1027,14 +1052,6 @@ app.post('/api/profile/featured', auth, asyncRoute(async (req, res) => {
 app.get('/api/anon-packs', auth, (_req, res) => { res.json({ packs: anonPacks }); });
 
 // ---------- Крафт редкостей ----------
-app.get('/api/craft', auth, asyncRoute(async (req, res) => {
-  const user = me(req);
-  const grouped = await prisma.collectible.groupBy({ by: ['rarity'], where: { ownerId: user.id, status: ItemStatus.IN_COLLECTION }, _count: { _all: true } });
-  const counts: Record<string, number> = {};
-  for (const g of grouped) counts[g.rarity] = g._count._all;
-  res.json({ recipes: craftRecipes, counts });
-}));
-
 app.post('/api/craft', auth, asyncRoute(async (req, res) => {
   const user = me(req);
   const data = z.object({ itemIds: z.array(z.string().min(1)).min(1).max(10), requestId: z.string().min(8).max(100) }).parse(req.body);
@@ -1211,6 +1228,17 @@ app.post('/api/admin/broadcasts', auth, requireAdmin, asyncRoute(async (req, res
   res.status(201).json({ broadcast });
 }));
 
+// Return JSON for missing API routes instead of Express' default HTML "Cannot GET" page.
+// This also makes stale/misrouted API deployments diagnosable from the Mini App.
+app.use('/api', (req, res) => res.status(404).json({
+  error: 'API-маршрут не найден',
+  method: req.method,
+  path: req.originalUrl,
+  service: 'anon-roll-api',
+  build: API_BUILD,
+  hint: 'Проверьте, что Web и API развернуты из одной версии main и Web проксирует /api к API-сервису.',
+}));
+
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof z.ZodError) return res.status(400).json({ error: 'Некорректные данные', details: err.flatten() });
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
@@ -1246,7 +1274,7 @@ async function registerTelegramWebhook() {
 }
 
 const server = app.listen(port, () => {
-  console.log(`ANON ROLL API listening on :${port}`);
+  console.log(`ANON ROLL API listening on :${port} (build ${API_BUILD})`);
   void registerTelegramWebhook();
   // Рассылка живёт в памяти процесса: после рестарта незавершённые помечаем как прерванные.
   void prisma.broadcast.updateMany({ where: { status: 'RUNNING' }, data: { status: 'FAILED', finishedAt: new Date() } }).catch(() => undefined);
