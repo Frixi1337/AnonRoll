@@ -25,3 +25,7 @@ jobs:
         run: npm test
       - name: Build API and Web
         run: npm run build
+      - name: Build API Docker image
+        run: docker build -f Dockerfile.api -t anonroll-api:ci .
+      - name: Build Web Docker image
+        run: docker build -f Dockerfile.web -t anonroll-web:ci .
