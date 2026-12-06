@@ -24,6 +24,7 @@ enum ItemStatus {
   IN_COLLECTION
   LISTED
   TRADE_LOCKED
+  BURNED
 }
 enum ListingStatus {
   OPEN
@@ -50,6 +51,12 @@ enum LedgerType {
   MARKET_FEE
   ADMIN_ADJUSTMENT
   REFERRAL
+  ANON_PURCHASE
+}
+enum BroadcastStatus {
+  RUNNING
+  DONE
+  FAILED
 }
 enum TaskPeriod {
   DAILY
@@ -75,6 +82,8 @@ enum CosmeticType {
   BADGE
   BUNDLE
   NAME_STYLE
+  PROFILE_CARD
+  NUMBER_STYLE
 }
 enum PaymentStatus {
   PENDING
@@ -100,6 +109,10 @@ model User {
   equippedEffect  String?
   equippedNameStyle String?
   equippedBadge   String?
+  equippedCard    String?
+  equippedNumberStyle String?
+  featuredItemId  String?
+  isCreator       Boolean  @default(false)
   botStartedAt    DateTime?
   hideFromTop     Boolean  @default(false)
   hideBalance     Boolean  @default(false)
@@ -316,6 +329,23 @@ model PaymentOrder {
   paidAt                   DateTime?
   @@index([userId, createdAt])
   @@index([status])
+}
+
+model Broadcast {
+  id          String          @id @default(cuid())
+  createdById String?
+  text        String
+  buttonText  String?
+  buttonUrl   String?
+  audience    String          @default("started")
+  status      BroadcastStatus @default(RUNNING)
+  total       Int             @default(0)
+  sent        Int             @default(0)
+  failed      Int             @default(0)
+  blocked     Int             @default(0)
+  createdAt   DateTime        @default(now())
+  finishedAt  DateTime?
+  @@index([createdAt])
 }
 
 model ActionLog {
