@@ -20,7 +20,8 @@ The browser is an untrusted presentation layer. It never generates rarity, owns 
 - **Market:** fixed-price listings, 5% fee, atomic purchase and listing history.
 - **Player trades:** player search, fixed requested-item set, item locks, gift consent, two-party confirmation and 48-hour expiry.
 - **Leaderboard:** ANON balance, owned rare items, and spins in the last seven days.
-- **Profile:** Telegram avatar, level/XP, inventory and trade counters, achievements, public collection and VIP stats.
+- **Profile:** Telegram avatar, level/XP, inventory and trade counters, achievements, public collection and VIP stats; the featured number is saved only if the collectible is still owned and active.
+- **Crafting:** three items of the same rarity are consumed in one Serializable transaction; a successful attempt creates the next tier, while a failed attempt burns two items and returns one. The GET catalogue endpoint reports available item counts.
 - **Shop:** VIP time pass, existing cosmetics and new premium frames/themes/effects/badges/name styles. Telegram Stars are used only for digital products. VIP is a one-time 30-day purchase; it does not auto-renew. Equipped name styles and badges are serialized into every user listing where a nickname appears.
 - **Admin:** aggregate analytics, create/edit/disable/delete task rules, achievements, cosmetics, market moderation, payment records, ANON ledger, platform fees and action log.
 
