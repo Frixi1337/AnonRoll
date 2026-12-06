@@ -1,6 +1,32 @@
 import 'dotenv/config';
 import { PrismaClient, TaskEvent, TaskPeriod, CosmeticType } from '@prisma/client';
+import { classifyDigits, digitsOf } from '../src/numbers';
 const prisma = new PrismaClient();
+
+// Разовая миграция: редкость старых номеров приводится к новой логике (редкость = серии цифр и зеркальность).
+// Маркер в ActionLog гарантирует, что она выполнится ровно один раз.
+async function reclassifyExisting() {
+  const done = await prisma.actionLog.findFirst({ where: { action: 'RARITY_RECLASS_V1' }, select: { id: true } });
+  if (done) return;
+  const changed = { rolls: 0, items: 0 };
+  for (const model of ['roll', 'collectible'] as const) {
+    const table: any = (prisma as any)[model];
+    let cursor: string | undefined;
+    for (;;) {
+      const rows: { id: string; code: string; rarity: string }[] = await table.findMany({ orderBy: { id: 'asc' }, take: 500, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}), select: { id: true, code: true, rarity: true } });
+      if (!rows.length) break;
+      cursor = rows[rows.length - 1].id;
+      for (const row of rows) {
+        const rarity = classifyDigits(digitsOf(row.code));
+        if (rarity === row.rarity) continue;
+        await table.update({ where: { id: row.id }, data: { rarity } });
+        changed[model === 'roll' ? 'rolls' : 'items']++;
+      }
+    }
+  }
+  await prisma.actionLog.create({ data: { action: 'RARITY_RECLASS_V1', metadata: changed } });
+  console.log('Rarity reclassified:', changed);
+}
 
 async function main() {
   const tasks = [
@@ -53,8 +79,33 @@ async function main() {
     { sku: 'NAME_STYLE_GOLD', type: CosmeticType.NAME_STYLE, name: 'Королевское золото', description: 'Золотой металлический перелив с эффектом полированного металла.', starsPrice: 499, preview: 'name-gold' },
     { sku: 'NAME_STYLE_ICE', type: CosmeticType.NAME_STYLE, name: 'Ледяной неон', description: 'Холодный голубой градиент с ледяным свечением.', starsPrice: 699, preview: 'name-ice' },
     { sku: 'NAME_STYLE_COSMIC', type: CosmeticType.NAME_STYLE, name: 'Космическая корона', description: 'Многоцветный спектральный градиент с расширенным анимированным свечением.', starsPrice: 999, preview: 'name-cosmic' },
+    // Карточки профиля: чем дороже, тем богаче анимация и эффекты.
+    { sku: 'CARD_CRIMSON', type: CosmeticType.PROFILE_CARD, name: 'Алый карбон', description: 'Чёрный карбон с алым краем и металлическим бликом.', starsPrice: 199, preview: 'card-crimson' },
+    { sku: 'CARD_NEON', type: CosmeticType.PROFILE_CARD, name: 'Неоновый закат', description: 'Фиолетовая сетка и солнце в стиле синтвейв.', starsPrice: 249, preview: 'card-neon' },
+    { sku: 'CARD_EMERALD', type: CosmeticType.PROFILE_CARD, name: 'Изумрудная глубина', description: 'Глубокий зелёный с жилками света и мягким пульсом.', starsPrice: 299, preview: 'card-emerald' },
+    { sku: 'CARD_SUNSET', type: CosmeticType.PROFILE_CARD, name: 'Золотой час', description: 'Тёплый закатный градиент с движущимся солнцем.', starsPrice: 349, preview: 'card-sunset' },
+    { sku: 'CARD_AURORA', type: CosmeticType.PROFILE_CARD, name: 'Северное сияние', description: 'Плавные ленты авроры над тёмным небом.', starsPrice: 399, preview: 'card-aurora' },
+    { sku: 'CARD_GLACIER', type: CosmeticType.PROFILE_CARD, name: 'Ледяной кристалл', description: 'Грани льда, холодные блики и падающий снег.', starsPrice: 449, preview: 'card-glacier' },
+    { sku: 'CARD_ROYAL', type: CosmeticType.PROFILE_CARD, name: 'Королевский бархат', description: 'Чёрный бархат с золотой фольгой и переливающимся бликом.', starsPrice: 549, preview: 'card-royal' },
+    { sku: 'CARD_SAKURA', type: CosmeticType.PROFILE_CARD, name: 'Лепестки сакуры', description: 'Нежно-розовая карточка с падающими лепестками.', starsPrice: 599, preview: 'card-sakura' },
+    { sku: 'CARD_CYBER', type: CosmeticType.PROFILE_CARD, name: 'Кибер-пульс', description: 'Глитч, скан-линии и бегущий циан-магента луч.', starsPrice: 699, preview: 'card-cyber' },
+    { sku: 'CARD_NEBULA', type: CosmeticType.PROFILE_CARD, name: 'Туманность', description: 'Мерцающие звёзды и облака космического газа.', starsPrice: 799, preview: 'card-nebula' },
+    { sku: 'CARD_INFERNO', type: CosmeticType.PROFILE_CARD, name: 'Пламя', description: 'Раскалённая лава и поднимающиеся искры.', starsPrice: 899, preview: 'card-inferno' },
+    { sku: 'CARD_DIAMOND', type: CosmeticType.PROFILE_CARD, name: 'Алмазная грань', description: 'Призматическая голограмма с бегущими бликами.', starsPrice: 999, preview: 'card-diamond' },
+    // Оформление номера на витрине профиля и в топе.
+    { sku: 'NUM_STEEL', type: CosmeticType.NUMBER_STYLE, name: 'Сталь', description: 'Штрихованная стальная табличка.', starsPrice: 150, preview: 'num-steel' },
+    { sku: 'NUM_CRIMSON', type: CosmeticType.NUMBER_STYLE, name: 'Алый номер', description: 'Чёрная табличка с алыми светящимися цифрами.', starsPrice: 199, preview: 'num-crimson' },
+    { sku: 'NUM_NEON', type: CosmeticType.NUMBER_STYLE, name: 'Неоновая табличка', description: 'Цифры из неоновых трубок фиолетового цвета.', starsPrice: 249, preview: 'num-neon' },
+    { sku: 'NUM_EMERALD', type: CosmeticType.NUMBER_STYLE, name: 'Изумруд', description: 'Гранёный зелёный камень с внутренним светом.', starsPrice: 299, preview: 'num-emerald' },
+    { sku: 'NUM_GOLD', type: CosmeticType.NUMBER_STYLE, name: 'Золотая гравировка', description: 'Тиснёные золотые цифры на тёмном металле.', starsPrice: 449, preview: 'num-gold' },
+    { sku: 'NUM_GLACIER', type: CosmeticType.NUMBER_STYLE, name: 'Ледяная грань', description: 'Морозное стекло с холодным переливом.', starsPrice: 549, preview: 'num-glacier' },
+    { sku: 'NUM_PLASMA', type: CosmeticType.NUMBER_STYLE, name: 'Плазма', description: 'Живые текущие цвета внутри цифр.', starsPrice: 699, preview: 'num-plasma' },
+    { sku: 'NUM_HOLO', type: CosmeticType.NUMBER_STYLE, name: 'Голограмма', description: 'Переливающаяся голографическая плёнка.', starsPrice: 799, preview: 'num-holo' },
+    { sku: 'NUM_INFERNO', type: CosmeticType.NUMBER_STYLE, name: 'Огненный', description: 'Раскалённые цифры с мерцающим жаром.', starsPrice: 899, preview: 'num-inferno' },
+    { sku: 'NUM_DIAMOND', type: CosmeticType.NUMBER_STYLE, name: 'Алмазный', description: 'Призматические блики и искры на гранях.', starsPrice: 999, preview: 'num-diamond' },
   ];
   for (const cosmetic of cosmetics) await prisma.cosmetic.upsert({ where: { sku: cosmetic.sku }, create: cosmetic, update: cosmetic });
   console.log('Seed complete');
+  await reclassifyExisting();
 }
 main().catch(e => { console.error(e); process.exit(1); }).finally(() => prisma.$disconnect());
