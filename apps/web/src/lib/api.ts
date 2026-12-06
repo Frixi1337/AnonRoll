@@ -1,4 +1,9 @@
-const API = import.meta.env.VITE_API_URL ?? '';
+const API = (() => {
+  const raw = String(import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+  // VITE_API_URL may be configured either as the API origin or with /api.
+  // App calls always contain /api/...; strip a trailing /api to avoid /api/api/... 404s.
+  return raw.replace(/\/api$/i, '');
+})();
 
 type TelegramWebApp = {
   initData?: string;
@@ -17,19 +22,34 @@ declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 export const telegram = window.Telegram?.WebApp;
 export const initDataHeader = () => {
   if (telegram?.initData) return telegram.initData;
-  if (import.meta.env.DEV) return `dev:${import.meta.env.VITE_DEV_TELEGRAM_ID || '100000001'}`;
+  if (import.meta.env.DEV) return 'dev:' + (import.meta.env.VITE_DEV_TELEGRAM_ID || '100000001');
   return '';
 };
 
 export async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {
+  const requestPath = path.startsWith('/') ? path : '/' + path;
+  const url = API + requestPath;
   const headers = new Headers(options.headers || {});
   headers.set('x-telegram-init-data', initDataHeader());
   if (options.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
-  const response = await fetch(`${API}${path}`, { ...options, headers });
-  const data = await response.json().catch(() => ({}));
+  let response: Response;
+  try {
+    response = await fetch(url, { ...options, headers });
+  } catch {
+    throw new Error('Не удалось связаться с API (' + url + '). Проверьте адрес API и доступность сервера.');
+  }
+  const raw = await response.text();
+  let data: any = {};
+  if (raw) {
+    try { data = JSON.parse(raw); }
+    catch { data = { error: raw.slice(0, 300) }; }
+  }
   if (!response.ok) {
     const fields = data.details?.fieldErrors ? Object.values(data.details.fieldErrors as Record<string, string[]>).flat().join('. ') : '';
-    throw new Error(fields || data.error || `Ошибка ${response.status}`);
+    const message = fields || data.error || (response.status === 404
+      ? 'API-маршрут не найден: ' + (options.method || 'GET') + ' ' + requestPath + '. Проверьте, что API и Web развернуты из одной версии main.'
+      : 'Ошибка ' + response.status);
+    throw Object.assign(new Error(message), { status: response.status, url, path: requestPath });
   }
   return data as T;
 }
