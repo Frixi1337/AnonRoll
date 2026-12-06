@@ -289,14 +289,18 @@ export default function App() {
     try { setAnonPacks((await api('/api/anon-packs')).packs); } catch (e: any) { notify(e.message); }
   }
   async function openPick() {
+    setPickItems([]);
     setPickNumber(true);
-    try { setPickItems((await api('/api/collection?rarity=ALL&sort=rarity')).items); } catch (e: any) { notify(e.message); }
+    try {
+      const data = await api('/api/collection?rarity=ALL&sort=rarity');
+      setPickItems(data.items || []);
+    } catch (e: any) { setPickNumber(false); notify(e.message); }
   }
   async function setFeatured(itemId: string | null) {
     try {
       await post('/api/profile/featured', { itemId });
-      setPickNumber(false);
       await Promise.all([loadBootstrap(), loadProfile(), tab === 'collection' ? loadCollection() : Promise.resolve()]);
+      setPickNumber(false);
       notify(itemId ? 'Номер показывается в профиле и в рейтинге' : 'Номер убран из профиля');
     } catch (e: any) { notify(e.message); }
   }
@@ -322,11 +326,15 @@ export default function App() {
         telegram.openInvoice(data.invoiceUrl, async status => {
           if (status === 'paid') {
             let credited = false;
-            for (let attempt = 0; attempt < 8; attempt++) {
+            for (let attempt = 0; attempt < 30; attempt++) {
               await new Promise(resolve => window.setTimeout(resolve, 1000));
-              const [txData, shopData] = await Promise.all([api('/api/transactions'), api('/api/shop')]);
+              const txData = await api('/api/transactions');
               if (txData.payments?.some((payment: any) => payment.id === data.orderId && payment.status === 'PAID')) {
-                credited = true; setShop(shopData); await Promise.all([loadBootstrap(), loadProfile()]); break;
+                credited = true;
+                const shopData = await api('/api/shop');
+                setShop(shopData);
+                await Promise.all([loadBootstrap(), loadProfile()]);
+                break;
               }
             }
             notify(credited ? 'Покупка зачислена на аккаунт' : 'Telegram принял оплату. Сервер ещё ожидает подтверждение webhook; повторно платить не нужно.');
@@ -461,7 +469,7 @@ export default function App() {
       {tab === 'home' && <>
         <div className="home-metrics">
           <div className="balance-pill metric-pill"><Gem size={22} fill="currentColor" /><b>{money(user?.anonBalance || 0)}</b><button type="button" className="balance-plus" aria-label="Пополнить ANON" onClick={openAnon}>+</button></div>
-          <button className="energy-pill metric-pill" onClick={() => setShowHistory(true)}><Zap size={21} fill="currentColor" /><span><b>{remaining} / {20 + (boot?.daily?.bonusSpins || 0)}</b><small>Прокрутки</small></span><ChevronRight size={16} /></button>
+          <button className="energy-pill metric-pill" onClick={() => setShowHistory(true)}><Zap size={21} fill="currentColor" /><span><b>{remaining} / {(boot?.daily?.total || 20) + (boot?.daily?.bonusSpins || 0)}</b><small>Прокрутки</small></span><ChevronRight size={16} /></button>
         </div>
 
         <section className="hero-intro reference-hero">
