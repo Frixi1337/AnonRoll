@@ -40,16 +40,28 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
   }
   const raw = await response.text();
   let data: any = {};
+  let isJson = false;
   if (raw) {
-    try { data = JSON.parse(raw); }
-    catch { data = { error: raw.slice(0, 300) }; }
+    try { data = JSON.parse(raw); isJson = true; }
+    catch {
+      const expressMissing = raw.match(/Cannot\\s+(GET|POST|PUT|PATCH|DELETE)\\s+(\\/[^\\s<]+)/i);
+      if (expressMissing) {
+        data = { error: 'Сервер API не знает маршрут ' + expressMissing[1] + ' ' + expressMissing[2] + '. Вероятно, API-сервис запущен на старом коммите или Web подключён не к тому сервису.' };
+      } else if (/^\\s*<!doctype html|^\\s*<html/i.test(raw)) {
+        data = { error: 'Вместо JSON API вернул HTML. Проверьте VITE_API_URL и проксирование /api с Web на API-сервис Railway.' };
+      } else {
+        data = { error: raw.slice(0, 300) };
+      }
+    }
   }
   if (!response.ok) {
     const fields = data.details?.fieldErrors ? Object.values(data.details.fieldErrors as Record<string, string[]>).flat().join('. ') : '';
     const message = fields || data.error || (response.status === 404
       ? 'API-маршрут не найден: ' + (options.method || 'GET') + ' ' + requestPath + '. Проверьте, что API и Web развернуты из одной версии main.'
       : 'Ошибка ' + response.status);
-    throw Object.assign(new Error(message), { status: response.status, url, path: requestPath });
+    const build = response.headers.get('x-anonroll-build');
+    const service = response.headers.get('x-anonroll-service');
+    throw Object.assign(new Error(message), { status: response.status, url, path: requestPath, apiBuild: build, apiService: service, responseIsJson: isJson });
   }
   return data as T;
 }
