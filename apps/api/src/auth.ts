@@ -66,7 +66,7 @@ export async function requireTelegram(req: Request, res: Response, next: NextFun
         username: tgUser.username ? String(tgUser.username).slice(0, 32) : null,
         photoUrl: tgUser.photo_url || null,
       },
-      select: { id: true, telegramId: true },
+      select: { id: true, telegramId: true, isCreator: true },
     });
     // A signed Telegram start_param can attribute a player even when /start created
     // the DB row first. The unique inviteeId relation makes this reward one-time.
@@ -93,7 +93,10 @@ export async function requireTelegram(req: Request, res: Response, next: NextFun
     }
     const admins = (process.env.ADMIN_TELEGRAM_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
     await prisma.activityDay.createMany({ data: [{ userId: dbUser.id, dayKey: dayKey() }], skipDuplicates: true });
-    req.user = { ...dbUser, isAdmin: admins.includes(String(tgUser.id)) };
+    const isAdmin = admins.includes(String(tgUser.id));
+    // Титул Creator выдаётся только администраторам из ADMIN_TELEGRAM_IDS и снимается, если ID убрали из списка.
+    if (dbUser.isCreator !== isAdmin) await prisma.user.update({ where: { id: dbUser.id }, data: { isCreator: isAdmin } });
+    req.user = { id: dbUser.id, telegramId: dbUser.telegramId, isAdmin };
     next();
   } catch (error: any) {
     res.status(401).json({ error: error.message || 'Ошибка авторизации Telegram' });
