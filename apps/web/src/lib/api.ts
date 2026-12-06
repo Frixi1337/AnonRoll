@@ -44,10 +44,10 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
   if (raw) {
     try { data = JSON.parse(raw); isJson = true; }
     catch {
-      const expressMissing = raw.match(/Cannot\\s+(GET|POST|PUT|PATCH|DELETE)\\s+(\\/[^\\s<]+)/i);
+      const expressMissing = raw.match(/Cannot\s+(GET|POST|PUT|PATCH|DELETE)\s+(\/[^\s<]+)/i);
       if (expressMissing) {
         data = { error: 'Сервер API не знает маршрут ' + expressMissing[1] + ' ' + expressMissing[2] + '. Вероятно, API-сервис запущен на старом коммите или Web подключён не к тому сервису.' };
-      } else if (/^\\s*<!doctype html|^\\s*<html/i.test(raw)) {
+      } else if (/^\s*<!doctype html|^\s*<html/i.test(raw)) {
         data = { error: 'Вместо JSON API вернул HTML. Проверьте VITE_API_URL и проксирование /api с Web на API-сервис Railway.' };
       } else {
         data = { error: raw.slice(0, 300) };
