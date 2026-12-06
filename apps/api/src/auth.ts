@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { prisma } from './prisma';
 import { addLedger, dayKey } from './game';
-import { LedgerType } from '@prisma/client';
+import { LedgerType, Prisma } from '@prisma/client';
 
 declare global {
   namespace Express {
@@ -38,6 +38,47 @@ export function validateInitData(initData: string, botToken: string, maxAgeSecon
   return user;
 }
 
+/**
+ * Applies a one-time referral from either Telegram Mini App start_param or
+ * the classic bot /start ref_<telegram_id> payload. Referral + both ledger credits
+ * are committed together, so webhook retries cannot double-pay.
+ */
+export async function attributeReferral(inviteeTelegramId: bigint, rawPayload: string | null | undefined) {
+  const match = /^ref_(\d{5,20})$/.exec(String(rawPayload || '').trim());
+  if (!match) return false;
+  const inviterTelegramId = BigInt(match[1]);
+  if (inviterTelegramId === inviteeTelegramId) return false;
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await prisma.$transaction(async tx => {
+        const [inviter, invitee] = await Promise.all([
+          tx.user.findUnique({ where: { telegramId: inviterTelegramId }, select: { id: true } }),
+          tx.user.findUnique({ where: { telegramId: inviteeTelegramId }, select: { id: true } }),
+        ]);
+        if (!inviter || !invitee) return false;
+        const previous = await tx.referral.findUnique({ where: { inviteeId: invitee.id }, select: { id: true } });
+        if (previous) return false;
+
+        const referral = await tx.referral.create({
+          data: { inviterId: inviter.id, inviteeId: invitee.id, reward: 100 },
+        });
+        await addLedger(tx, inviter.id, 100, LedgerType.REFERRAL,
+          'referral:' + referral.id + ':inviter', referral.id, 'Награда за приглашение');
+        await addLedger(tx, invitee.id, 25, LedgerType.REFERRAL,
+          'referral:' + referral.id + ':invitee', referral.id, 'Бонус за регистрацию по приглашению');
+        return true;
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error: any) {
+      // A concurrent /start and Mini App initData can race for the same invitee.
+      if (error?.code === 'P2002') return false;
+      if (error?.code === 'P2034' && attempt < 2) continue;
+      throw error;
+    }
+  }
+  return false;
+}
+
 export async function requireTelegram(req: Request, res: Response, next: NextFunction) {
   try {
     const initData = req.header('x-telegram-init-data') || '';
@@ -68,29 +109,11 @@ export async function requireTelegram(req: Request, res: Response, next: NextFun
       },
       select: { id: true, telegramId: true, isCreator: true },
     });
-    // A signed Telegram start_param can attribute a player even when /start created
-    // the DB row first. The unique inviteeId relation makes this reward one-time.
-    const startParam = new URLSearchParams(initData).get('start_param') || '';
-    const match = /^ref_(\d{5,20})$/.exec(startParam);
-    if (match && BigInt(match[1]) !== telegramId) {
-      const [inviter, existingReferral] = await Promise.all([
-        prisma.user.findUnique({ where: { telegramId: BigInt(match[1]) }, select: { id: true } }),
-        prisma.referral.findUnique({ where: { inviteeId: dbUser.id }, select: { id: true } }),
-      ]);
-      if (inviter && !existingReferral) {
-        await prisma.$transaction(async tx => {
-          const inserted = await tx.referral.createMany({
-            data: [{ inviterId: inviter.id, inviteeId: dbUser.id, reward: 100 }],
-            skipDuplicates: true,
-          });
-          if (inserted.count === 1) {
-            const referral = await tx.referral.findUniqueOrThrow({ where: { inviteeId: dbUser.id } });
-            await addLedger(tx, inviter.id, 100, LedgerType.REFERRAL, `referral:${referral.id}:inviter`, referral.id, 'Награда за приглашение');
-            await addLedger(tx, dbUser.id, 25, LedgerType.REFERRAL, `referral:${referral.id}:invitee`, referral.id, 'Бонус за регистрацию по приглашению');
-          }
-        });
-      }
-    }
+    // Mini App startapp links carry signed start_param. Classic bot /start
+    // referral payloads are attributed in the webhook handler.
+    const params = new URLSearchParams(initData);
+    const startParam = params.get('start_param') || params.get('startapp') || '';
+    await attributeReferral(telegramId, startParam);
     const admins = (process.env.ADMIN_TELEGRAM_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
     await prisma.activityDay.createMany({ data: [{ userId: dbUser.id, dayKey: dayKey() }], skipDuplicates: true });
     const isAdmin = admins.includes(String(tgUser.id));
