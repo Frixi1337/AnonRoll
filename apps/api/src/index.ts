@@ -1224,15 +1224,22 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 async function registerTelegramWebhook() {
-  const url = process.env.WEBHOOK_PUBLIC_URL || '';
+  const configuredUrl = process.env.WEBHOOK_PUBLIC_URL || '';
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET || '';
-  if (!process.env.BOT_TOKEN || !url.startsWith('https://') || url.includes('example.com') || secret.length < 32 || secret.startsWith('replace-')) {
+  if (!process.env.BOT_TOKEN || !configuredUrl.startsWith('https://') || configuredUrl.includes('example.com') || secret.length < 32 || secret.startsWith('replace-')) {
     console.warn('Telegram webhook не зарегистрирован: проверьте BOT_TOKEN, WEBHOOK_PUBLIC_URL (https) и TELEGRAM_WEBHOOK_SECRET');
     return;
   }
   try {
-    await telegramBotCall('setWebhook', { url, secret_token: secret, allowed_updates: ['message', 'pre_checkout_query'], drop_pending_updates: false });
-    console.log('Telegram webhook зарегистрирован:', url);
+    // WEBHOOK_PUBLIC_URL may be entered as the host or as a complete webhook URL.
+    // Normalize it to the route actually served by the API/Nginx.
+    const normalized = new URL(configuredUrl);
+    normalized.pathname = '/telegram/webhook';
+    normalized.search = '';
+    normalized.hash = '';
+    const webhookUrl = normalized.toString();
+    await telegramBotCall('setWebhook', { url: webhookUrl, secret_token: secret, allowed_updates: ['message', 'pre_checkout_query'], drop_pending_updates: false });
+    console.log('Telegram webhook зарегистрирован:', webhookUrl);
   } catch (error: any) {
     console.error('Не удалось зарегистрировать Telegram webhook:', error.message);
   }
