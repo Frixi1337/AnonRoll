@@ -12,23 +12,38 @@ export const TONES: Record<string, Tone> = {
   FRAME_CRIMSON: { c1: '#ff2e4d', c2: '#6d0b1e', c3: '#ff9aa8', bg: '#220810' },
   FRAME_GLACIER: { c1: '#9be4ff', c2: '#3a74d8', c3: '#ecfaff', bg: '#08182a' },
   VIP_FRAME: { c1: '#ffcf6b', c2: '#ff7a3d', c3: '#fff0c0', bg: '#2a1406' },
+  FRAME_OBSIDIAN: { c1: '#c2a8ff', c2: '#4b386f', c3: '#f0e8ff', bg: '#100b19' },
+  FRAME_AMETHYST: { c1: '#e5a0ff', c2: '#8338ec', c3: '#ffe2ff', bg: '#1b0828' },
+  FRAME_ARCTIC: { c1: '#a8f0ff', c2: '#3c89ba', c3: '#f2ffff', bg: '#071a2a' },
   THEME_AURORA: { c1: '#6fe3c1', c2: '#7a8cff', c3: '#c58bff', bg: '#071a22' },
   THEME_OBSIDIAN: { c1: '#ff3b52', c2: '#2a2a36', c3: '#ff8a98', bg: '#0b0b10' },
   THEME_ASTRAL: { c1: '#a96bff', c2: '#4b2bd6', c3: '#ff8be0', bg: '#12082a' },
+  THEME_MIDNIGHT: { c1: '#6079ff', c2: '#17234f', c3: '#a5baff', bg: '#070d20' },
+  THEME_CELESTIAL: { c1: '#f6d58a', c2: '#6f83d8', c3: '#f9eaff', bg: '#10132d' },
+  THEME_EMBER: { c1: '#ff8b4d', c2: '#a92825', c3: '#ffd29e', bg: '#1c0908' },
   VIP_THEME: { c1: '#ffcf6b', c2: '#9a6bff', c3: '#ffe9b0', bg: '#16102a' },
   EFFECT_GLITCH: { c1: '#ff4f9a', c2: '#43b8ff', c3: '#d6ff5a', bg: '#0c0c18' },
   EFFECT_NEBULA: { c1: '#ff7ad9', c2: '#6a5cff', c3: '#7ae7ff', bg: '#0e0a22' },
   EFFECT_ICE: { c1: '#c4f1ff', c2: '#4aa8ff', c3: '#ffffff', bg: '#071626' },
+  EFFECT_CHROMA: { c1: '#20f5d2', c2: '#bc50ff', c3: '#fff3a8', bg: '#080c1a' },
+  EFFECT_VOID: { c1: '#b17cff', c2: '#3d246e', c3: '#e8d5ff', bg: '#080510' },
+  EFFECT_METEOR: { c1: '#ffb454', c2: '#f04b65', c3: '#fff0bc', bg: '#18080d' },
   VIP_EFFECT: { c1: '#ffcf6b', c2: '#ff6a3d', c3: '#fff0c0', bg: '#1c0f08' },
   BADGE_ROYAL: { c1: '#f6d27a', c2: '#7a3cff', c3: '#fff2c4', bg: '#140c26' },
   BADGE_CRIMSON: { c1: '#ff2e4d', c2: '#2a0a12', c3: '#ffb0ba', bg: '#14080c' },
   BADGE_GLACIER: { c1: '#9be4ff', c2: '#2f66c8', c3: '#ffffff', bg: '#08162a' },
+  BADGE_PHOENIX: { c1: '#ffb34f', c2: '#d52a42', c3: '#fff0bc', bg: '#20070a' },
+  BADGE_ORBIT: { c1: '#a9b8ff', c2: '#5863d7', c3: '#eff3ff', bg: '#0a1028' },
+  BADGE_CROWN: { c1: '#ffe08a', c2: '#b47b25', c3: '#fff8d8', bg: '#211604' },
   VIP_BADGE: { c1: '#ffcf6b', c2: '#ff7a3d', c3: '#fff0c0', bg: '#1c1006' },
   NAME_STYLE_CRIMSON: { c1: '#ff2e4d', c2: '#8a1028', c3: '#ffb0ba', bg: '#14080c' },
   NAME_STYLE_NEON: { c1: '#c46bff', c2: '#5b3cff', c3: '#ff8be8', bg: '#10082a' },
   NAME_STYLE_GOLD: { c1: '#ffe08a', c2: '#c48a24', c3: '#fff6d6', bg: '#1c1406' },
   NAME_STYLE_ICE: { c1: '#c4f1ff', c2: '#4aa8ff', c3: '#ffffff', bg: '#08162a' },
   NAME_STYLE_COSMIC: { c1: '#ff7ad9', c2: '#7a8cff', c3: '#6fe3c1', bg: '#0e0a22' },
+  NAME_STYLE_PLASMA: { c1: '#ff49d7', c2: '#6f3cff', c3: '#59f2ff', bg: '#100624' },
+  NAME_STYLE_SILVER: { c1: '#f1f5ff', c2: '#8797b0', c3: '#ffffff', bg: '#111a2b' },
+  NAME_STYLE_CELESTIAL: { c1: '#ffe2a6', c2: '#9d8bff', c3: '#ffffff', bg: '#15132d' },
   CARD_CRIMSON: { c1: '#ff2e4d', c2: '#6d0b1e', c3: '#ff9aa8', bg: '#0d0508' },
   CARD_NEON: { c1: '#c46bff', c2: '#5b3cff', c3: '#ff8be8', bg: '#0e0720' },
   CARD_EMERALD: { c1: '#3ee6a5', c2: '#0f7a56', c3: '#b8ffe1', bg: '#04140f' },
@@ -41,6 +56,12 @@ export const TONES: Record<string, Tone> = {
   CARD_NEBULA: { c1: '#a96bff', c2: '#4b2bd6', c3: '#7ae7ff', bg: '#0b0620' },
   CARD_INFERNO: { c1: '#ff7a2e', c2: '#c4160a', c3: '#ffd27a', bg: '#140503' },
   CARD_DIAMOND: { c1: '#9be4ff', c2: '#c58bff', c3: '#ffffff', bg: '#0b1020' },
+  CARD_VOID: { c1: '#ab7bff', c2: '#28104f', c3: '#e4d4ff', bg: '#070411' },
+  CARD_PHOENIX: { c1: '#ffb34f', c2: '#c52642', c3: '#ffe3a1', bg: '#1b070a' },
+  CARD_AQUA: { c1: '#39f0d0', c2: '#176c91', c3: '#d5fff7', bg: '#04171e' },
+  CARD_ORACLE: { c1: '#f4d38c', c2: '#8668c8', c3: '#fff3ce', bg: '#151126' },
+  CARD_CELESTIAL: { c1: '#b3c5ff', c2: '#6c64c7', c3: '#fff1db', bg: '#0b1028' },
+  CARD_OBSIDIAN: { c1: '#ee8d9f', c2: '#42313e', c3: '#fbe5e8', bg: '#0b090f' },
   NUM_STEEL: { c1: '#d9dde3', c2: '#767d88', c3: '#ffffff', bg: '#14161a' },
   NUM_CRIMSON: { c1: '#ff5a74', c2: '#8a1028', c3: '#ffb0ba', bg: '#14060a' },
   NUM_NEON: { c1: '#c46bff', c2: '#5b3cff', c3: '#ff8be8', bg: '#0e0720' },
@@ -51,6 +72,9 @@ export const TONES: Record<string, Tone> = {
   NUM_HOLO: { c1: '#9be4ff', c2: '#ff9ad5', c3: '#c6ff9a', bg: '#10142a' },
   NUM_INFERNO: { c1: '#ff7a2e', c2: '#c4160a', c3: '#ffd27a', bg: '#140503' },
   NUM_DIAMOND: { c1: '#9be4ff', c2: '#c58bff', c3: '#ffffff', bg: '#0b1020' },
+  NUM_VOID: { c1: '#bc8fff', c2: '#4b2684', c3: '#f7eaff', bg: '#0d0718' },
+  NUM_CHROMA: { c1: '#26f3d0', c2: '#da55ff', c3: '#fff4a8', bg: '#07121b' },
+  NUM_CELESTIAL: { c1: '#ffe1a0', c2: '#7889e8', c3: '#ffffff', bg: '#11152d' },
   BUNDLE_NIGHT: { c1: '#f6d27a', c2: '#7a8cff', c3: '#6fe3c1', bg: '#0a1020' },
   VIP_30D: { c1: '#ffcf6b', c2: '#ff7a3d', c3: '#fff0c0', bg: '#1c1006' },
 };
@@ -90,7 +114,7 @@ export function Nick({ user, text, className = '', title = true }: { user?: any;
     {user?.equippedBadge && <Emblem sku={user.equippedBadge} size={17} />}
     <span className={style ? 'nick-text ns' : 'nick-text'} style={style ? toneStyle(style) : undefined}>{name}</span>
   </span>;
-  if (title && user?.isCreator) return <span className="nick-stack">{line}<CreatorTitle /></span>;
+  if (title && user?.isCreator) return <span className="nick-stack">{line}<CreatorTitle size="lg" /></span>;
   return line;
 }
 
@@ -165,7 +189,7 @@ export function NumberPlate({ code, rarity, styleSku, size = 'md' }: { code: str
 
 // ---------- Обои карточки профиля ----------
 const seeded = (n: number, seed: number) => { const x = Math.sin(seed * 9301 + n * 49297 + 17) * 233280; return x - Math.floor(x); };
-const PARTICLES: Record<string, number> = { CARD_SAKURA: 14, CARD_GLACIER: 18, CARD_NEBULA: 32, CARD_INFERNO: 20, CARD_DIAMOND: 10, CARD_ROYAL: 10, CARD_EMERALD: 12 };
+const PARTICLES: Record<string, number> = { CARD_SAKURA: 14, CARD_GLACIER: 18, CARD_NEBULA: 32, CARD_INFERNO: 20, CARD_DIAMOND: 10, CARD_ROYAL: 10, CARD_EMERALD: 12, CARD_VOID: 30, CARD_PHOENIX: 26, CARD_AQUA: 24, CARD_ORACLE: 18, CARD_CELESTIAL: 34, CARD_OBSIDIAN: 22 };
 export function CardSkin({ sku }: { sku: string }) {
   const count = PARTICLES[sku] || 0;
   return <div className={`pcs pcs-${sku.toLowerCase().replace('card_', '')}`} style={toneStyle(sku)} aria-hidden>
