@@ -9,7 +9,7 @@ import {
   TradeStatus, TradeSide, TaskEvent, TaskKind, LedgerType, PaymentStatus, CosmeticType,
 } from '@prisma/client';
 import { prisma } from './prisma';
-import { requireAdmin, requireTelegram } from './auth';
+import { attributeReferral, requireAdmin, requireTelegram } from './auth';
 import {
   addLedger, addXp, advanceTasks, ensureCurrentTasks, nextUtcDay,
   pickRarity, rarityOdds, unlockAchievements,
@@ -20,7 +20,8 @@ const app = express();
 app.set('trust proxy', 1);
 const port = Number(process.env.API_PORT || 4000);
 const WEB_ORIGIN = process.env.WEB_ORIGIN || 'http://localhost:5173';
-const DAILY_SPINS = 20;
+const BASE_DAILY_SPINS = 20;
+const VIP_DAILY_SPINS = 100;
 const MARKET_FEE_PERCENT = 5;
 
 if (process.env.NODE_ENV === 'production') {
@@ -108,12 +109,14 @@ app.get('/api/bootstrap', auth, asyncRoute(async (req, res) => {
       }),
     ]);
   });
-  const dailyLeft = Math.max(0, DAILY_SPINS - Math.min(used, DAILY_SPINS));
+  const vipActive = !!dbUser.vipUntil && dbUser.vipUntil > now;
+  const dailyTotal = vipActive ? VIP_DAILY_SPINS : BASE_DAILY_SPINS;
+  const dailyLeft = Math.max(0, dailyTotal - Math.min(used, dailyTotal));
   const featured = await featuredMap([dbUser]);
   res.json({
     user: { ...serializeUser(dbUser), featured: featured.get(dbUser.id) || null },
     isAdmin: user.isAdmin,
-    daily: { total: DAILY_SPINS, used: Math.min(used, DAILY_SPINS), remaining: dailyLeft + dbUser.extraSpins,
+    daily: { total: dailyTotal, used: Math.min(used, dailyTotal), remaining: dailyLeft + dbUser.extraSpins,
       baseRemaining: dailyLeft, bonusSpins: dbUser.extraSpins, resetAt: nextUtcDay(now) },
     rarityOdds,
     recentRolls,
@@ -151,8 +154,9 @@ app.get('/api/referrals', auth, asyncRoute(async (req, res) => {
     prisma.referral.findMany({ where: { inviterId: user.id }, orderBy: { createdAt: 'desc' }, take: 30, include: { invitee: { select: { firstName: true, username: true, equippedNameStyle: true, equippedBadge: true, createdAt: true } } } }),
   ]);
   const botUsername = (process.env.BOT_USERNAME || '').replace(/^@/, '');
-  const link = botUsername ? `https://t.me/${botUsername}?startapp=ref_${user.telegramId}` : '';
-  res.json({ count, link, rewardPerInvite: 100, inviteeBonus: 25, referrals: rows.map(r => ({ id: r.id, username: r.invitee.username, firstName: r.invitee.firstName, equippedNameStyle: r.invitee.equippedNameStyle, equippedBadge: r.invitee.equippedBadge, joinedAt: r.invitee.createdAt })) });
+  const link = botUsername ? `https://t.me/${botUsername}?start=ref_${user.telegramId}` : '';
+  const miniAppLink = botUsername ? `https://t.me/${botUsername}?startapp=ref_${user.telegramId}` : '';
+  res.json({ count, link, miniAppLink, rewardPerInvite: 100, inviteeBonus: 25, referrals: rows.map(r => ({ id: r.id, username: r.invitee.username, firstName: r.invitee.firstName, equippedNameStyle: r.invitee.equippedNameStyle, equippedBadge: r.invitee.equippedBadge, joinedAt: r.invitee.createdAt })) });
 }));
 
 app.get('/api/history', auth, asyncRoute(async (req, res) => {
@@ -183,7 +187,9 @@ app.post('/api/rolls', auth, asyncRoute(async (req, res) => {
     const pending = await tx.roll.count({ where: { userId: user.id, status: RollStatus.PENDING } });
     if (pending > 0) throw conflict('Сначала сохраните или пропустите текущий результат');
     const used = await tx.roll.count({ where: { userId: user.id, createdAt: { gte: dayStart } } });
-    if (used >= DAILY_SPINS) {
+    const spinUser = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { vipUntil: true } });
+    const dailyLimit = spinUser.vipUntil && spinUser.vipUntil > now ? VIP_DAILY_SPINS : BASE_DAILY_SPINS;
+    if (used >= dailyLimit) {
       const consumed = await tx.user.updateMany({ where: { id: user.id, extraSpins: { gt: 0 } }, data: { extraSpins: { decrement: 1 } } });
       if (consumed.count !== 1) throw bad('Бесплатные прокрутки закончились. Выполните задания, чтобы получить ещё.');
     }
@@ -782,6 +788,8 @@ app.post('/telegram/webhook', asyncRoute(async (req, res) => {
   if (message?.text && /^\/start(?:@\w+)?(?:\s|$)/i.test(message.text) && message.chat?.type === 'private' && message.from?.id) {
     const from = message.from;
     const telegramId = BigInt(from.id);
+    const startMatch = /^\/start(?:@\w+)?(?:\s+([A-Za-z0-9_-]+))?/i.exec(String(message.text).trim());
+    const startPayload = startMatch?.[1] || '';
     const startedAt = new Date();
     await prisma.user.upsert({
       where: { telegramId },
@@ -789,6 +797,7 @@ app.post('/telegram/webhook', asyncRoute(async (req, res) => {
       update: {},
     });
     await prisma.user.updateMany({ where: { telegramId, botStartedAt: null }, data: { botStartedAt: startedAt } });
+    await attributeReferral(telegramId, startPayload);
     const replyMarkup = process.env.MINI_APP_URL ? { inline_keyboard: [[{ text: 'Открыть ANON ROLL', web_app: { url: process.env.MINI_APP_URL } }]] } : undefined;
     await telegramBotCall('sendMessage', { chat_id: message.chat.id, text: 'Добро пожаловать в ANON ROLL — коллекционируй вымышленные цифровые номера +888.', ...(replyMarkup ? { reply_markup: replyMarkup } : {}) });
     return res.json({ ok: true });
