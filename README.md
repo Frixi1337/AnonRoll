@@ -87,7 +87,8 @@ docker compose -f docker-compose.prod.yml up -d
 
 | Зона | Маршруты |
 |---|---|
-| Игрок | `GET /api/bootstrap`, `GET /api/profile`, `GET /api/users/:id`, `GET /api/users/search` |
+| Игрок | `GET /api/bootstrap`, `GET /api/profile`, `POST /api/profile/featured`, `GET /api/users/:id`, `GET /api/users/search` |
+| Крафт и пополнение | `GET /api/craft`, `POST /api/craft`, `GET /api/anon-packs` |
 | Генератор | `POST /api/rolls`, `POST /api/rolls/:id/decision`, `GET /api/history` |
 | Коллекция | `GET /api/collection`, `PATCH /api/items/:id/favorite` |
 | Экономика/рынок | `GET /api/market`, `POST /api/market/listings`, `DELETE /api/market/listings/:id`, `POST /api/market/listings/:id/buy`, `GET /api/transactions` |
