@@ -8,7 +8,7 @@ const TABS: [string, string][] = [
 ];
 const SLOTS: Slot[] = ['frame', 'nameStyle', 'card', 'numberStyle', 'badge', 'theme', 'effect'];
 const SLOT_TYPE: Record<Slot, string> = { frame: 'FRAME', nameStyle: 'NAME_STYLE', badge: 'BADGE', theme: 'THEME', effect: 'EFFECT', card: 'PROFILE_CARD', numberStyle: 'NUMBER_STYLE' };
-const VIP_PERKS = ['Эксклюзивные рамка, тема, эффект и значок', 'Расширенная статистика в профиле', 'Действует 30 дней, без автопродления'];
+const VIP_PERKS = ['100 бесплатных прокруток каждый день вместо 20', 'Эксклюзивные рамка, тема, эффект и значок', 'Расширенная статистика и доступ к VIP-косметике', 'Действует 30 дней, без автопродления'];
 const dateRu = (iso?: string) => iso ? new Date(iso).toLocaleDateString('ru-RU') : '';
 
 type ShopProps = {
