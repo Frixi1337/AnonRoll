@@ -8,6 +8,8 @@ async function main() {
   const ids = (process.env.ADMIN_TELEGRAM_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
   if (!ids.length) { console.log('ADMIN_TELEGRAM_IDS пуст, пропуск'); return; }
   const cosmetics = await prisma.cosmetic.findMany();
+  // Титул Creator — только у администраторов из ADMIN_TELEGRAM_IDS.
+  await prisma.user.updateMany({ where: { isCreator: true, telegramId: { notIn: ids.map(x => BigInt(x)) } }, data: { isCreator: false } });
   for (const raw of ids) {
     const telegramId = BigInt(raw);
     const user = await prisma.user.upsert({
@@ -16,6 +18,7 @@ async function main() {
     });
     const vipUntil = new Date(Date.now() + 10 * 365 * 86400000);
     if (!user.vipUntil || user.vipUntil < vipUntil) await prisma.user.update({ where: { id: user.id }, data: { vipUntil } });
+    await prisma.user.update({ where: { id: user.id }, data: { isCreator: true } });
     await prisma.userCosmetic.createMany({ data: cosmetics.map(c => ({ userId: user.id, cosmeticId: c.id })), skipDuplicates: true });
     const already = await prisma.ledgerEntry.findUnique({ where: { userId_idempotencyKey: { userId: user.id, idempotencyKey: 'admin-grant-777' } } });
     const delta = TARGET_BALANCE - user.anonBalance;
