@@ -21,3 +21,23 @@ test('API exposes a public deployment identity endpoint', () => {
   assert.ok(apiSource.includes("app.get('/api/health'"));
   assert.ok(apiSource.includes('RAILWAY_GIT_COMMIT_SHA'));
 });
+
+
+test('profile selection and ANON pack endpoints are registered before the API 404 fallback', () => {
+  const featuredRoute = apiSource.indexOf("app.post('/api/profile/featured'");
+  const packRoute = apiSource.indexOf("app.get('/api/anon-packs'");
+  const fallback = apiSource.indexOf("app.use('/api', (req, res)");
+  assert.ok(featuredRoute >= 0, 'POST /api/profile/featured must be registered');
+  assert.ok(packRoute >= 0, 'GET /api/anon-packs must be registered');
+  assert.ok(fallback > featuredRoute && fallback > packRoute, 'required profile and package routes must precede the API 404 fallback');
+});
+
+test('server uses one VIP limit helper and locks player rows for wallet mutations', () => {
+  const numbersSource = readFileSync(join(__dirname, 'numbers.ts'), 'utf8');
+  const gameSource = readFileSync(join(__dirname, 'game.ts'), 'utf8');
+  assert.ok(numbersSource.includes('export function getSpinLimit'));
+  assert.ok(numbersSource.includes('vip: 100'));
+  assert.ok(numbersSource.includes('regular: 20'));
+  assert.ok(gameSource.includes('FOR UPDATE'));
+  assert.ok(gameSource.includes('anonBalance: { gte: -delta }'));
+});
