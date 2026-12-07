@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ECONOMY, RARITY_ORDER, anonPacks, candidateFor, classifyDigits, craftRecipes, digitsOf, formatCode, getSpinLimit, isMirror, maxRun } from './numbers';
+import { COSMETIC_CATALOG, ECONOMY, RARITY_ORDER, anonPacks, candidateFor, classifyDigits, craftRecipes, digitsOf, formatCode, getSpinLimit, isMirror, maxRun } from './numbers';
 
 test('classification follows repeated digits and mirrors', () => {
   assert.equal(classifyDigits('12345678'), 'COMMON');
@@ -57,9 +57,15 @@ test('ANON packages match the configured Stars prices and amounts', () => {
   assert.equal(ECONOMY.paidSpin.anon, 100);
 });
 
-test('cosmetics storefront has exactly twelve cards and twelve number styles', () => {
+test('cosmetics storefront has exactly twelve cards and twelve number styles from one catalogue', () => {
   assert.equal(ECONOMY.cosmeticShowcase.profileCards.length, 12);
   assert.equal(ECONOMY.cosmeticShowcase.numberStyles.length, 12);
   assert.equal(new Set(ECONOMY.cosmeticShowcase.profileCards).size, 12);
   assert.equal(new Set(ECONOMY.cosmeticShowcase.numberStyles).size, 12);
+  assert.equal(COSMETIC_CATALOG.length, 24);
+  assert.equal(new Set(COSMETIC_CATALOG.map(item => item.sku)).size, 24);
+  assert.equal(COSMETIC_CATALOG.find(item => item.sku === 'CARD_VOID')?.starsPrice, 999);
+  assert.equal(COSMETIC_CATALOG.find(item => item.sku === 'NUM_DIAMOND')?.starsPrice, 999);
+  assert.equal(COSMETIC_CATALOG.find(item => item.sku === 'CARD_MIDNIGHT')?.class, 'Базовый');
+  assert.equal(COSMETIC_CATALOG.find(item => item.sku === 'CARD_HOLO')?.class, 'Флагман');
 });
