@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Send, Trash2 } from 'lucide-react';
 import { api, post } from '../lib/api';
+import { Nick } from '../cosmetics';
 
 const money = (n: number) => new Intl.NumberFormat('ru-RU').format(n || 0);
 export const TASK_KIND_LABEL: Record<string, string> = { EVENT: 'Игровое', CHANNEL_SUBSCRIPTION: 'Подписка на канал', BOT_START: 'Старт в боте' };
@@ -81,7 +82,7 @@ export function AdminCurrency({ notify }: { notify: (m: string) => void }) {
     const value = Number(amount);
     if (!target) return notify('Сначала выбери игрока');
     if (!Number.isInteger(value) || value < 1) return notify('Укажи количество целым числом');
-    const who = target.username ? `@${target.username}` : target.firstName;
+    const who = `${target.username ? `@${target.username}` : target.firstName}${target.isCreator ? ' · Creator' : ''}`;
     if (!window.confirm(`${action === 'ADD' ? 'Начислить' : 'Списать'} ${money(value)} ${currency === 'ANON' ? 'ANON' : 'прокруток'} — ${who}?`)) return;
     setBusy(true);
     try {
@@ -96,7 +97,7 @@ export function AdminCurrency({ notify }: { notify: (m: string) => void }) {
   return <div className="adm-form">
     <div className="trade-search"><input placeholder="Имя, @username или Telegram ID" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && find()} /><button className="btn-secondary" onClick={find}>НАЙТИ</button></div>
     {users.length > 0 && <div className="adm-users">{users.map(u => <button key={u.id} className={target?.id === u.id ? 'on' : ''} onClick={() => setTarget(u)}>
-      <span><b>{u.username ? `@${u.username}` : u.firstName}</b><small>ID {u.telegramId}</small></span><strong>{money(u.anonBalance)} <small>ANON</small></strong>
+      <span><Nick user={u} /><small>ID {u.telegramId}</small></span><strong>{money(u.anonBalance)} <small>ANON</small></strong>
     </button>)}</div>}
     {target && <>
       <div className="adm-chips">
