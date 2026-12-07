@@ -898,7 +898,7 @@ app.post('/telegram/webhook', asyncRoute(async (req, res) => {
       const pack = anonPacks.find(p => p.sku === order.sku);
       if (pack) {
         const anonAmount = order.anonAmount ?? pack.anon;
-        await addLedger(tx, order.userId, anonAmount, LedgerType.ANON_PURCHASE, `stars:${order.id}`, order.id, `Покупка ${anonAmount} ANON за ${order.stars} ⭐`);
+        await addLedger(tx, order.userId, anonAmount, LedgerType.ANON_PURCHASE, `stars:${order.id}`, order.id, `Покупка ${anonAmount} ANON за ${order.stars} Telegram Stars`);
       } else if (order.sku === 'VIP_30D') {
         const current = await tx.user.findUniqueOrThrow({ where: { id: order.userId }, select: { vipUntil: true } });
         const start = current.vipUntil && current.vipUntil > new Date() ? current.vipUntil : new Date();
