@@ -49,7 +49,22 @@ export async function addLedger(
   note?: string,
 ) {
   if (delta === 0) return;
-  await tx.user.update({ where: { id: userId }, data: { anonBalance: { increment: delta } } });
+
+  // Serialize every wallet mutation on the player's row, not just roll/craft requests.
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+  const changed = delta < 0
+    ? await tx.user.updateMany({
+        where: { id: userId, anonBalance: { gte: -delta } },
+        data: { anonBalance: { decrement: -delta } },
+      })
+    : await tx.user.updateMany({
+        where: { id: userId },
+        data: { anonBalance: { increment: delta } },
+      });
+  if (changed.count !== 1) {
+    throw Object.assign(new Error('Недостаточно ANON для этой операции'), { status: 400 });
+  }
+
   const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { anonBalance: true } });
   await tx.ledgerEntry.create({
     data: { userId, delta, balanceAfter: user.anonBalance, type, idempotencyKey, referenceId, note },
