@@ -23,6 +23,10 @@ const classForPrice = (price: number) => price >= 849
     : price >= 299
       ? { label: 'Живой', key: 'living' }
       : { label: 'Базовый', key: 'basic' };
+const classFor = (product: any) => ({
+  ...classForPrice(Number(product.stars || 0)),
+  label: product.showcaseClass || classForPrice(Number(product.stars || 0)).label,
+});
 
 export function ShopScreen({ shop, user, busy, onClose, onBuy, onEquip, onUnequip }: ShopProps) {
   const [tab, setTab] = useState('ALL');
@@ -80,7 +84,7 @@ export function ShopScreen({ shop, user, busy, onClose, onBuy, onEquip, onUnequi
       </section>}
 
       <div className="shop-grid2">{items.map(p => {
-        const tier = classForPrice(Number(p.stars || 0));
+        const tier = classFor(p);
         return <article
           key={p.sku}
           className={`shop-item ${p.owned ? 'owned' : ''} ${p.type === 'NUMBER_STYLE' ? 'shop-item-wide' : ''}`}
@@ -128,7 +132,7 @@ export function ShopScreen({ shop, user, busy, onClose, onBuy, onEquip, onUnequi
         </div>
         <div className="try-on-details">
           <div><b>{preview.name}</b><span>{preview.description}</span></div>
-          <div className={`shop-class-chip tier-${classForPrice(Number(preview.stars || 0)).key}`}>{classForPrice(Number(preview.stars || 0)).label}</div>
+          <div className={`shop-class-chip tier-${classFor(preview).key}`}>{classFor(preview).label}</div>
         </div>
         <div className="try-on-buy">
           {preview.owned
