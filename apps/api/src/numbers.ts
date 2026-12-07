@@ -95,6 +95,10 @@ export const ECONOMY = {
     { sku: 'ANON_10000', anon: 10000, stars: 500, name: 'Крупный запас' },
     { sku: 'ANON_50000', anon: 50000, stars: 1399, name: 'Сокровищница' },
   ],
+  cosmeticShowcase: {
+    profileCards: ['CARD_MIDNIGHT', 'CARD_CRIMSON', 'CARD_NEON', 'CARD_EMERALD', 'CARD_SAKURA', 'CARD_ROYAL', 'CARD_GLACIER', 'CARD_AURORA', 'CARD_INFERNO', 'CARD_CYBER', 'CARD_HOLO', 'CARD_VOID'],
+    numberStyles: ['NUM_STEEL', 'NUM_NEON', 'NUM_GOLD', 'NUM_GLASS', 'NUM_CRIMSON', 'NUM_CHROMIUM', 'NUM_GLACIER', 'NUM_INFERNO', 'NUM_DISTORTION', 'NUM_BOLT', 'NUM_HOLO', 'NUM_DIAMOND'],
+  },
 } as const;
 
 // VIP проверяется по серверному сроку действия, а не по сохранённому флагу клиента.
