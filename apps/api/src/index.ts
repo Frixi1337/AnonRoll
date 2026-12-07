@@ -492,7 +492,7 @@ app.get('/api/leaderboard', auth, asyncRoute(async (req, res) => {
     users.forEach(u => scoreMap.set(u.id, 0));
   }
   if (!ids.length) return res.json({ players: [] });
-  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, telegramId: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, equippedNameStyle: true, equippedBadge: true, equippedNumberStyle: true, featuredItemId: true, level: true, anonBalance: true, hideFromTop: true, hideBalance: true, hideCollection: true, showCosmetics: true, _count: { select: { items: { where: alive }, achievements: true } } } });
+  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, telegramId: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, equippedNameStyle: true, equippedBadge: true, equippedCard: true, equippedNumberStyle: true, featuredItemId: true, level: true, anonBalance: true, hideFromTop: true, hideBalance: true, hideCollection: true, showCosmetics: true, _count: { select: { items: { where: alive }, achievements: true } } } });
   const featuredByUser = await featuredMap(users);
   const rareCounts = await prisma.collectible.groupBy({ by: ['ownerId'], where: { ownerId: { in: ids }, ...alive, rarity: { in: ['RARE', 'EPIC', 'LEGENDARY', 'MYTHIC'] } }, _count: { _all: true } });
   const index = new Map(ids.map((id, i) => [id, i]));
@@ -500,7 +500,7 @@ app.get('/api/leaderboard', auth, asyncRoute(async (req, res) => {
   const players = users.sort((a, b) => (index.get(a.id) ?? 999) - (index.get(b.id) ?? 999)).map((u, i) => {
     const { hideFromTop, hideBalance, hideCollection, showCosmetics, featuredItemId, telegramId, ...rest } = u;
     const base = { rank: i + 1, ...rest, isCreator: isAdminTelegramId(telegramId), featured: hideCollection && u.id !== req.user?.id ? null : (featuredByUser.get(u.id) || null), rareCount: rareMap.get(u.id) || 0, score: type === 'anon' ? (hideBalance ? 0 : u.anonBalance) : (scoreMap.get(u.id) || 0), scoreHidden: type === 'anon' && hideBalance, isMe: u.id === req.user?.id };
-    if (!showCosmetics) Object.assign(base, { equippedFrame: null, equippedNameStyle: null, equippedBadge: null, equippedNumberStyle: null });
+    if (!showCosmetics) Object.assign(base, { equippedFrame: null, equippedNameStyle: null, equippedBadge: null, equippedCard: null, equippedNumberStyle: null });
     // Скрытые игроки остаются в рейтинге анонимно: ник, аватар и профиль не раскрываются.
     if (hideFromTop && u.id !== req.user?.id) return { ...base, id: `hidden-${i}`, hidden: true, username: null, firstName: 'Скрытый игрок', photoUrl: null, equippedFrame: null, equippedNameStyle: null, equippedBadge: null, equippedNumberStyle: null, featured: null, isCreator: false, anonBalance: 0, _count: { items: 0, achievements: 0 } };
     return { ...base, hiddenFromOthers: hideFromTop };
