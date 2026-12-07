@@ -14,15 +14,13 @@ import {
   addLedger, addXp, advanceTasks, ensureCurrentTasks, nextUtcDay,
   pickRarity, rarityOdds, unlockAchievements,
 } from './game';
-import { anonPacks, craftRecipes, reserveCode } from './numbers';
+import { ECONOMY, anonPacks, craftRecipes, getSpinLimit, reserveCode, classifyDigits, digitsOf } from './numbers';
 
 const app = express();
 app.set('trust proxy', 1);
 const port = Number(process.env.API_PORT || 4000);
 const WEB_ORIGIN = process.env.WEB_ORIGIN || 'http://localhost:5173';
 const API_BUILD = process.env.RAILWAY_GIT_COMMIT_SHA || process.env.OTEL_SERVICE_VERSION || process.env.SOURCE_VERSION || 'local';
-const BASE_DAILY_SPINS = 20;
-const VIP_DAILY_SPINS = 100;
 const MARKET_FEE_PERCENT = 5;
 
 if (process.env.NODE_ENV === 'production') {
@@ -126,7 +124,7 @@ app.get('/api/bootstrap', auth, asyncRoute(async (req, res) => {
     await unlockAchievements(tx, user.id);
     return Promise.all([
       tx.user.findUniqueOrThrow({ where: { id: user.id } }),
-      tx.roll.count({ where: { userId: user.id, createdAt: { gte: dayStart } } }),
+      tx.roll.count({ where: { userId: user.id, createdAt: { gte: dayStart }, paid: false } }),
       tx.roll.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 8 }),
       tx.userTask.findMany({
         where: { userId: user.id, task: { active: true }, OR: [{ claimedAt: null }, { task: { kind: { not: TaskKind.EVENT } } }] }, include: { task: true },
@@ -135,14 +133,14 @@ app.get('/api/bootstrap', auth, asyncRoute(async (req, res) => {
     ]);
   });
   const vipActive = !!dbUser.vipUntil && dbUser.vipUntil > now;
-  const dailyTotal = vipActive ? VIP_DAILY_SPINS : BASE_DAILY_SPINS;
+  const dailyTotal = getSpinLimit(dbUser, now);
   const dailyLeft = Math.max(0, dailyTotal - Math.min(used, dailyTotal));
   const featured = await featuredMap([dbUser]);
   res.json({
     user: { ...serializeUser(dbUser), featured: featured.get(dbUser.id) || null },
     isAdmin: user.isAdmin,
     daily: { total: dailyTotal, used: Math.min(used, dailyTotal), remaining: dailyLeft + dbUser.extraSpins,
-      baseRemaining: dailyLeft, bonusSpins: dbUser.extraSpins, resetAt: nextUtcDay(now) },
+      baseRemaining: dailyLeft, bonusSpins: dbUser.extraSpins, paidSpinCost: ECONOMY.paidSpin.anon, resetAt: nextUtcDay(now) },
     rarityOdds,
     recentRolls,
     pendingRoll: recentRolls.find(roll => roll.status === RollStatus.PENDING) || null,
@@ -204,30 +202,58 @@ app.get('/api/history', auth, asyncRoute(async (req, res) => {
 app.post('/api/rolls', auth, asyncRoute(async (req, res) => {
   const user = me(req);
   const idempotencyKey = idemSchema.parse(req.header('idempotency-key'));
+  const request = z.object({ paid: z.boolean().default(false) }).parse(req.body || {});
   const outcome = await prisma.$transaction(async tx => {
+    // Serialize all economy operations for this player, including two concurrent taps.
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
     const prior = await tx.roll.findUnique({ where: { userId_idempotencyKey: { userId: user.id, idempotencyKey } } });
-    if (prior) return { roll: prior, replayed: true };
+    if (prior) {
+      const current = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { anonBalance: true } });
+      return { roll: prior, replayed: true, paid: prior.paid, spentAnon: 0, anonBalance: current.anonBalance };
+    }
+
     const now = new Date();
     const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const pending = await tx.roll.count({ where: { userId: user.id, status: RollStatus.PENDING } });
     if (pending > 0) throw conflict('Сначала сохраните или пропустите текущий результат');
-    const used = await tx.roll.count({ where: { userId: user.id, createdAt: { gte: dayStart } } });
-    const spinUser = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { vipUntil: true } });
-    const dailyLimit = spinUser.vipUntil && spinUser.vipUntil > now ? VIP_DAILY_SPINS : BASE_DAILY_SPINS;
-    if (used >= dailyLimit) {
-      const consumed = await tx.user.updateMany({ where: { id: user.id, extraSpins: { gt: 0 } }, data: { extraSpins: { decrement: 1 } } });
-      if (consumed.count !== 1) throw bad('Бесплатные прокрутки закончились. Выполните задания, чтобы получить ещё.');
+
+    const spinUser = await tx.user.findUniqueOrThrow({
+      where: { id: user.id }, select: { vipUntil: true, anonBalance: true, extraSpins: true },
+    });
+    const used = await tx.roll.count({ where: { userId: user.id, createdAt: { gte: dayStart }, paid: false } });
+    const dailyLimit = getSpinLimit(spinUser, now);
+    let paid = false;
+    let spentAnon = 0;
+
+    // Daily allowance first, then earned bonus spins, then an explicitly confirmed paid spin.
+    if (used < dailyLimit) {
+      paid = false;
+    } else if (spinUser.extraSpins > 0) {
+      const consumed = await tx.user.updateMany({
+        where: { id: user.id, extraSpins: { gt: 0 } }, data: { extraSpins: { decrement: 1 } },
+      });
+      if (consumed.count !== 1) throw conflict('Бонусная прокрутка уже использована. Обновите состояние.');
+    } else {
+      if (!request.paid) throw bad(`Бесплатные прокрутки закончились. Следующая стоит ${ECONOMY.paidSpin.anon} ANON.`);
+      if (spinUser.anonBalance < ECONOMY.paidSpin.anon) throw bad('Недостаточно ANON для платной прокрутки. Пополните баланс.');
+      spentAnon = ECONOMY.paidSpin.anon;
+      paid = true;
+      await addLedger(tx, user.id, -spentAnon, LedgerType.PAID_ROLL,
+        `paid-roll:${idempotencyKey}`, undefined, `Платная прокрутка за ${spentAnon} ANON`);
     }
+
     // Every generated code is reserved by the Roll row, including skipped results.
-    // That keeps the fictional identifier unique across all users and all time.
-    // Редкость выпадает по шансам, а цифры подбираются под неё: серии одинаковых цифр и зеркальные номера.
-    // Каждый код резервируется строкой Roll (включая пропущенные) и не пересекается с крафтом.
     const reserved = await reserveCode(tx, pickRarity());
-    const roll = await tx.roll.create({ data: { userId: user.id, idempotencyKey, code: reserved.code, rarity: reserved.rarity } });
+    const roll = await tx.roll.create({
+      data: { userId: user.id, idempotencyKey, code: reserved.code, rarity: reserved.rarity, paid },
+    });
     await advanceTasks(tx, user.id, TaskEvent.SPIN);
     await unlockAchievements(tx, user.id);
-    await tx.actionLog.create({ data: { userId: user.id, action: 'ROLL_CREATED', metadata: { rollId: roll.id, rarity: roll.rarity } } });
-    return { roll, replayed: false };
+    await tx.actionLog.create({
+      data: { userId: user.id, action: 'ROLL_CREATED', metadata: { rollId: roll.id, rarity: roll.rarity, paid, spentAnon } },
+    });
+    const current = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { anonBalance: true } });
+    return { roll, replayed: false, paid, spentAnon, anonBalance: current.anonBalance };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   res.status(201).json(outcome);
 }));
@@ -727,7 +753,7 @@ app.post('/api/payments/invoice', auth, asyncRoute(async (req, res) => {
   const spaced = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   const product: any = sku === 'VIP_30D' ? vipProduct : anonPack ? { sku: anonPack.sku, name: `${spaced(anonPack.anon)} ANON`, description: 'Внутриигровая валюта ANON ROLL. Зачисляется на баланс сразу после оплаты.', stars: anonPack.stars, recurring: false, type: 'ANON' } : cosmeticProduct ? { sku: cosmeticProduct.sku, name: cosmeticProduct.name, description: cosmeticProduct.description, stars: cosmeticProduct.starsPrice, recurring: false, type: cosmeticProduct.type } : null;
   if (!product) throw notFound('Товар не найден');
-  const payload = `ar_${crypto.randomUUID().replace(/-/g, '')}`;
+  const payload = `ar_${sku}_${user.telegramId}_${crypto.randomUUID().replace(/-/g, '')}`;
   const order = await prisma.$transaction(async tx => {
     // Abandoned invoices must not block repurchase forever. Old invoices are
     // rejected by pre_checkout_query once marked FAILED.
@@ -760,7 +786,7 @@ app.post('/api/payments/invoice', auth, asyncRoute(async (req, res) => {
     });
     const data = await response.json() as any;
     if (!response.ok || !data.ok || !data.result) throw new Error(data.description || 'Telegram не создал счёт');
-    res.json({ invoiceUrl: data.result, orderId: order.id, product });
+    res.json({ invoiceUrl: data.result, orderId: order.id, product: { ...product, anon: anonPack?.anon || 0 } });
   } catch (error: any) {
     await prisma.paymentOrder.update({ where: { id: order.id }, data: { status: PaymentStatus.FAILED } });
     throw new HttpError(502, `Не удалось создать счёт Telegram: ${error.message}`);
@@ -1028,7 +1054,7 @@ app.post('/api/admin/listings/:id/remove', auth, requireAdmin, asyncRoute(async 
 }));
 app.get('/api/admin/payments', auth, requireAdmin, asyncRoute(async (_req, res) => {
   const payments = await prisma.paymentOrder.findMany({ include: { user: { select: { username: true, firstName: true, telegramId: true, equippedNameStyle: true, equippedBadge: true } } }, orderBy: { createdAt: 'desc' }, take: 200 });
-  res.json({ payments: payments.map(p => ({ ...p, user: { ...p.user, telegramId: String(p.user.telegramId) } })) });
+  res.json({ payments: payments.map(p => ({ ...p, anonAmount: anonPacks.find(pack => pack.sku === p.sku)?.anon || 0, user: { ...p.user, telegramId: String(p.user.telegramId) } })) });
 }));
 app.get('/api/admin/ledger', auth, requireAdmin, asyncRoute(async (req, res) => {
   const rows = await prisma.ledgerEntry.findMany({ include: { user: { select: { username: true, firstName: true, telegramId: true, equippedNameStyle: true, equippedBadge: true } } }, orderBy: { createdAt: 'desc' }, take: Math.min(Number(req.query.take) || 100, 500) });
@@ -1054,39 +1080,62 @@ app.get('/api/anon-packs', auth, (_req, res) => { res.json({ packs: anonPacks })
 // ---------- Крафт редкостей ----------
 app.post('/api/craft', auth, asyncRoute(async (req, res) => {
   const user = me(req);
-  const data = z.object({ itemIds: z.array(z.string().min(1)).min(1).max(10), requestId: z.string().min(8).max(100) }).parse(req.body);
-  if (new Set(data.itemIds).size !== data.itemIds.length) throw bad('В списке есть повторяющиеся номера');
+  const data = z.object({ itemIds: z.array(z.string().min(1)).length(ECONOMY.craft.itemCount), requestId: z.string().min(8).max(100) }).parse(req.body);
+  if (new Set(data.itemIds).size !== ECONOMY.craft.itemCount) throw bad('Выберите ровно 5 разных номеров');
   const result = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
     const prior = await tx.actionLog.findFirst({ where: { userId: user.id, action: 'CRAFT', metadata: { path: ['requestId'], equals: data.requestId } } });
     if (prior) return { ...((prior.metadata as any).result || {}), replayed: true };
-    const items = await tx.collectible.findMany({ where: { id: { in: data.itemIds }, ownerId: user.id, status: ItemStatus.IN_COLLECTION } });
-    if (items.length !== data.itemIds.length) throw conflict('Один или несколько номеров недоступны для крафта');
+
+    const items = await tx.collectible.findMany({
+      where: { id: { in: data.itemIds }, ownerId: user.id, status: ItemStatus.IN_COLLECTION },
+    });
+    if (items.length !== ECONOMY.craft.itemCount) throw conflict('Один или несколько номеров недоступны для крафта');
     const from = items[0].rarity;
-    if (items.some(i => i.rarity !== from)) throw bad('Для крафта нужны номера одной редкости');
+    if (items.some(i => i.rarity !== from)) throw bad('Для крафта нужны пять номеров одной редкости');
+    if (items.some(i => classifyDigits(digitsOf(i.code)) !== i.rarity)) throw bad('Редкость одного из номеров не совпадает с его комбинацией цифр');
     const recipe = craftRecipes.find(r => r.from === from);
-    if (!recipe) throw bad('Мифические номера улучшить нельзя');
-    if (items.length !== recipe.need) throw bad(`Нужно ровно ${recipe.need} номера одной редкости`);
-    const burned = await tx.collectible.updateMany({ where: { id: { in: data.itemIds }, ownerId: user.id, status: ItemStatus.IN_COLLECTION }, data: { status: ItemStatus.BURNED, isFavorite: false } });
-    if (burned.count !== items.length) throw conflict('Номера уже изменились. Обновите коллекцию.');
+    if (!recipe) throw bad('Номера максимальной редкости нельзя улучшить');
+
+    const player = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { featuredItemId: true } });
+    if (player.featuredItemId && data.itemIds.includes(player.featuredItemId)) {
+      throw bad('Сначала снимите номер с витрины профиля, затем используйте его в крафте');
+    }
+
+    // Выбираем свободный номер следующей редкости до сжигания исходных.
+    // Если свободных номеров нет, транзакция завершается без потерь.
+    const reserved = await reserveCode(tx, recipe.next, recipe.next);
+    if (classifyDigits(digitsOf(reserved.code)) !== recipe.next) throw conflict('Не удалось подобрать номер требуемой редкости');
+
     const success = crypto.randomInt(0, 10000) < recipe.chance * 100;
-    let created: any = null;
-    let keptId: string | null = null;
-    if (success) {
-      const reserved = await reserveCode(tx, recipe.next, recipe.next);
-      created = await tx.collectible.create({ data: { code: reserved.code, rarity: reserved.rarity, source: 'CRAFT', ownerId: user.id } });
-    } else {
-      // При неудаче один случайный номер возвращается владельцу, остальные сгорают.
-      const kept = items[crypto.randomInt(0, items.length)];
-      keptId = kept.id;
-      await tx.collectible.update({ where: { id: kept.id }, data: { status: ItemStatus.IN_COLLECTION } });
-    }
-    const current = await tx.user.findUniqueOrThrow({ where: { id: user.id }, select: { featuredItemId: true } });
-    if (current.featuredItemId && data.itemIds.includes(current.featuredItemId) && current.featuredItemId !== keptId) {
-      await tx.user.update({ where: { id: user.id }, data: { featuredItemId: null } });
-    }
+    const burned = await tx.collectible.updateMany({
+      where: { id: { in: data.itemIds }, ownerId: user.id, status: ItemStatus.IN_COLLECTION },
+      data: { status: ItemStatus.BURNED, isFavorite: false },
+    });
+    if (burned.count !== ECONOMY.craft.itemCount) throw conflict('Номера уже изменились. Обновите коллекцию.');
+
+    const created = success
+      ? await tx.collectible.create({ data: { code: reserved.code, rarity: reserved.rarity, source: 'CRAFT', ownerId: user.id } })
+      : null;
     await addXp(tx, user.id, success ? 15 : 3);
-    const out = JSON.parse(JSON.stringify({ success, chance: recipe.chance, from, next: recipe.next, burnedIds: data.itemIds.filter(id => id !== keptId), keptId, item: created }));
-    await tx.actionLog.create({ data: { userId: user.id, action: 'CRAFT', metadata: { requestId: data.requestId, result: out } } });
+    const out = JSON.parse(JSON.stringify({
+      success, chance: recipe.chance, from, next: recipe.next,
+      burnedIds: data.itemIds, item: created, keptId: null,
+    }));
+    await tx.actionLog.create({
+      data: {
+        userId: user.id, action: 'CRAFT',
+        metadata: {
+          requestId: data.requestId,
+          itemIds: data.itemIds,
+          inputCodes: items.map(i => i.code),
+          chance: recipe.chance,
+          resultCode: created?.code || null,
+          resultRarity: created?.rarity || null,
+          result: out,
+        },
+      },
+    });
     return out;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15000 });
   res.json(result);
