@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, Check, Crown, Star } from 'lucide-react';
-import { CosmeticPreview, FramedAvatar, Nick, SLOT_BY_TYPE, SLOT_TITLE, TYPE_TITLE, toneStyle } from './cosmetics';
+import { CosmeticPreview, FramedAvatar, Nick, NumberPlate, SLOT_BY_TYPE, SLOT_TITLE, TYPE_TITLE, toneStyle } from './cosmetics';
 import type { Slot } from './cosmetics';
 
 const TABS: [string, string][] = [
