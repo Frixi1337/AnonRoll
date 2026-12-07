@@ -348,7 +348,10 @@ export default function App() {
                 break;
               }
             }
-            if (credited && data.product?.type === 'ANON') setShowAnon(false);
+            if (credited) {
+              haptic('success');
+              if (data.product?.type === 'ANON') setShowAnon(false);
+            }
             notify(credited ? (data.product?.type === 'ANON' ? `Зачислено ${money(data.product.anon)} ANON` : 'Покупка зачислена на аккаунт') : 'Telegram принял оплату. Сервер ещё ожидает подтверждение webhook; повторно платить не нужно.');
           } else if (status === 'cancelled') { notify('Оплата отменена'); post(`/api/payments/${data.orderId}/cancel`).catch(() => undefined); }
           else if (status === 'failed') { notify('Не удалось завершить оплату'); post(`/api/payments/${data.orderId}/cancel`).catch(() => undefined); }
