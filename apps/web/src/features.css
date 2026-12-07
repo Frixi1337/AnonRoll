@@ -445,3 +445,20 @@
   .creator-title *, .pcs, .pcs *, .nplate *, .pv *, .af-ring, .af-glow, .af-spark, .emblem-shine { animation: none !important; transition: none !important; }
   .creator-title { filter: drop-shadow(0 0 4px rgba(255,196,94,.25)); }
 }
+
+
+/* Пять ячеек кузницы остаются полностью видимыми на узких экранах. */
+@media (max-width: 520px) {
+  .forge { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 10px; }
+  .forge-slots { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .forge-slot { width: auto; min-width: 0; height: 56px; border-radius: 9px; font-size: 10px; }
+  .forge-core { width: 34px; height: 34px; margin: 0 auto; }
+  .forge-out { flex-direction: row; align-items: center; justify-content: center; gap: 9px; }
+  .forge-out-box { width: 44px; height: 52px; }
+  .forge.working .forge-slot.filled { animation-name: forgeInMobile; }
+  @keyframes forgeInMobile { 0% { transform: translateY(0) scale(1); opacity: 1; } 70% { transform: translateY(14px) scale(.65); opacity: .6; } 100% { transform: translateY(22px) scale(.18); opacity: 0; } }
+}
+.craft-item small, .craft-empty, .craft-sub, .forge-out small, .craft-tiers button small { color: #e4def4; }
+@media (prefers-reduced-motion: reduce) {
+  .forge *, .craft-result, .craft-result-card, .chance-bar span { animation: none !important; transition: none !important; }
+}
