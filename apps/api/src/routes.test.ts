@@ -41,3 +41,18 @@ test('server uses one VIP limit helper and locks player rows for wallet mutation
   assert.ok(gameSource.includes('FOR UPDATE'));
   assert.ok(gameSource.includes('anonBalance: { gte: -delta }'));
 });
+
+
+test('API self-heals the 24-item showcase before serving the shop', () => {
+  assert.ok(apiSource.includes('async function ensureShowcaseCatalog()'));
+  assert.ok(apiSource.includes("await ensureShowcaseCatalog();"));
+  assert.ok(apiSource.includes("expectedProfileCards: 12"));
+  assert.ok(apiSource.includes("expectedNumberStyles: 12"));
+});
+
+test('API Docker runtime starts compiled bootstrap scripts that are present in dist', () => {
+  const dockerfile = readFileSync(join(__dirname, '../../..', 'Dockerfile.api'), 'utf8');
+  assert.ok(dockerfile.includes('node dist/prisma/seed.js'));
+  assert.ok(dockerfile.includes('node dist/prisma/grant-admin.js'));
+  assert.ok(!dockerfile.includes('tsx prisma/seed.ts'));
+});
