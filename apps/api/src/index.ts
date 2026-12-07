@@ -135,11 +135,18 @@ const healthCheck = asyncRoute(async (_req, res) => {
       prisma.cosmetic.count({ where: { active: true, type: CosmeticType.PROFILE_CARD, sku: { in: ECONOMY.cosmeticShowcase.profileCards } } }),
       prisma.cosmetic.count({ where: { active: true, type: CosmeticType.NUMBER_STYLE, sku: { in: ECONOMY.cosmeticShowcase.numberStyles } } }),
     ]);
-    res.json({
+    const expectedProfileCards = ECONOMY.cosmeticShowcase.profileCards.length;
+    const expectedNumberStyles = ECONOMY.cosmeticShowcase.numberStyles.length;
+    const ready = profileCards === expectedProfileCards && numberStyles === expectedNumberStyles;
+    const payload = {
       ...healthPayload(),
-      catalog: { profileCards, numberStyles, expectedProfileCards: 12, expectedNumberStyles: 12,
-        ready: profileCards === 12 && numberStyles === 12 },
-    });
+      catalog: { profileCards, numberStyles, expectedProfileCards, expectedNumberStyles, ready },
+    };
+    if (!ready) {
+      res.status(503).json(payload);
+      return;
+    }
+    res.json(payload);
   } catch (error: any) {
     res.status(503).json({ ...healthPayload(), databaseReady: false, error: 'Не удалось подготовить каталог магазина: ' + String(error?.message || error).slice(0, 180) });
   }
