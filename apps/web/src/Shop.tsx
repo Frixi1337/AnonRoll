@@ -16,19 +16,31 @@ type ShopProps = {
   onBuy: (sku: string) => void; onEquip: (sku: string) => void; onUnequip: (slot: Slot) => void;
 };
 
+const classForPrice = (price: number) => price >= 849
+  ? { label: 'Флагман', key: 'flagship' }
+  : price >= 549
+    ? { label: 'Объёмный', key: 'volume' }
+    : price >= 299
+      ? { label: 'Живой', key: 'living' }
+      : { label: 'Базовый', key: 'basic' };
+
 export function ShopScreen({ shop, user, busy, onClose, onBuy, onEquip, onUnequip }: ShopProps) {
   const [tab, setTab] = useState('ALL');
+  const [previewSku, setPreviewSku] = useState<string | null>(null);
   const catalog: any[] = shop?.catalog || [];
   const vip = catalog.find(p => p.type === 'VIP');
-  const items = catalog.filter(p => p.type !== 'VIP' && (tab === 'ALL' ? true : tab === 'VIP' ? !!p.requiresVip : p.type === tab));
+  const items = catalog
+    .filter(p => p.type !== 'VIP' && (tab === 'ALL' ? true : tab === 'VIP' ? !!p.requiresVip : p.type === tab))
+    .sort((a, b) => Number(a.stars || 0) - Number(b.stars || 0));
+  const preview = previewSku ? catalog.find(p => p.sku === previewSku) : null;
 
   const action = (p: any) => {
     const slot = SLOT_BY_TYPE[p.type];
     if (p.requiresVip && !shop?.vipActive) return <button className="shop-btn ghost" disabled>Нужен VIP</button>;
     if (p.owned && p.type === 'BUNDLE') return <button className="shop-btn on" disabled><Check size={13} /> В коллекции</button>;
     if (p.owned && slot) return p.equipped
-      ? <button className="shop-btn on" disabled={busy} onClick={() => onUnequip(slot)}><Check size={13} /> Надето</button>
-      : <button className="shop-btn ghost" disabled={busy} onClick={() => onEquip(p.sku)}>Надеть</button>;
+      ? <button className="shop-btn on" disabled={busy}><Check size={13} /> Надето</button>
+      : <button className="shop-btn" disabled={busy} onClick={() => onEquip(p.sku)}>Надеть</button>;
     return <button className="shop-btn" disabled={busy} onClick={() => onBuy(p.sku)}>Купить</button>;
   };
 
@@ -47,29 +59,73 @@ export function ShopScreen({ shop, user, busy, onClose, onBuy, onEquip, onUnequi
           <p>{vip.description}</p>
           <ul className="vip-perks">{VIP_PERKS.map(t => <li key={t}>{t}</li>)}</ul>
           <div className="shop-item-foot">
-            <span className="shop-price">{vip.stars} ⭐</span>
+            <span className="shop-price"><Star size={14} fill="currentColor" /> {vip.stars}</span>
             <button className="shop-btn" disabled={busy || (vip.owned && !vip.renewable)} onClick={() => onBuy(vip.sku)}>{vip.owned ? (vip.renewable ? 'Продлить' : 'VIP активен') : 'Получить VIP'}</button>
           </div>
         </div>
-        <CosmeticPreview sku="VIP_30D" type="VIP" />
+        <CosmeticPreview sku="VIP_30D" type="VIP" user={user} />
       </section>}
 
-      <div className="shop-grid2">{items.map(p => <article key={p.sku} className={`shop-item ${p.owned ? 'owned' : ''}`} style={toneStyle(p.sku)}>
-        {p.owned && <span className="owned-tag">Есть</span>}
-        <CosmeticPreview sku={p.sku} type={p.type} user={user} />
-        <div className="shop-item-body">
-          <span className="shop-item-type">{p.requiresVip ? 'VIP · ' : ''}{TYPE_TITLE[p.type] || p.type}</span>
-          <b>{p.name}</b>
-          <p>{p.description}</p>
-          <div className="shop-item-foot">
-            {p.stars > 0 ? <span className="shop-price">{p.stars} ⭐</span> : <span className="shop-price"><Star size={13} /> VIP</span>}
-            {action(p)}
+      <div className="shop-grid2">{items.map(p => {
+        const tier = classForPrice(Number(p.stars || 0));
+        return <article
+          key={p.sku}
+          className={`shop-item ${p.owned ? 'owned' : ''} ${p.type === 'NUMBER_STYLE' ? 'shop-item-wide' : ''}`}
+          style={toneStyle(p.sku)}
+          onClick={() => setPreviewSku(p.sku)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPreviewSku(p.sku); } }}
+          aria-label={`Примерить: ${p.name}`}
+        >
+          {p.owned && <span className="owned-tag">Есть</span>}
+          <CosmeticPreview sku={p.sku} type={p.type} user={user} />
+          <div className="shop-item-body">
+            <div className={`shop-class-chip tier-${tier.key}`}>{tier.label}</div>
+            <b>{p.name}</b>
+            <div className="shop-item-type">{p.type === 'PROFILE_CARD' ? 'Карточка профиля' : p.type === 'NUMBER_STYLE' ? 'Оформление номера' : TYPE_TITLE[p.type] || p.type}</div>
+            <p>{p.description}</p>
+            <div className="shop-item-foot">
+              {p.stars > 0 ? <span className="shop-price"><Star size={14} fill="currentColor" /> {p.stars}</span> : <span className="shop-price"><Star size={14} fill="currentColor" /> VIP</span>}
+              <button className="shop-btn ghost" onClick={e => { e.stopPropagation(); setPreviewSku(p.sku); }}>Примерить</button>
+            </div>
           </div>
-        </div>
-      </article>)}</div>
-      {!items.length && <p style={{ color: '#8f8aa6', textAlign: 'center', padding: 30 }}>В этом разделе пока ничего нет.</p>}
-      <p style={{ color: '#6f6a86', fontSize: 11, lineHeight: 1.5, marginTop: 18 }}>Оплата проходит через Telegram Stars. ANON — внутриигровая валюта: её можно купить за Stars («+» рядом с балансом), но нельзя вывести или обменять обратно.</p>
+        </article>;
+      })}</div>
+      {!items.length && <p className="shop-empty-state">В этом разделе пока нет товаров. Новые предметы появятся здесь.</p>}
+      <p className="shop-footnote">Оплата проходит через Telegram Stars. ANON — внутриигровая валюта: её можно купить за Stars («+» рядом с балансом), но нельзя вывести или обменять обратно.</p>
     </div>
+
+    {preview && <div className="try-on-backdrop" onClick={() => setPreviewSku(null)}>
+      <section className="try-on-sheet" role="dialog" aria-modal="true" aria-label="Примерка косметики" onClick={e => e.stopPropagation()}>
+        <div className="try-on-handle" />
+        <div className="try-on-head">
+          <div><small>ПРЕДПРОСМОТР</small><h3>Примерка</h3></div>
+          <button className="icon-btn" onClick={() => setPreviewSku(null)} aria-label="Закрыть"><ArrowLeft size={17} /></button>
+        </div>
+        <div className="try-on-profile">
+          <CosmeticPreview sku={preview.sku} type={preview.type} user={user} animated />
+          <div className="try-on-player">
+            <FramedAvatar user={user} size={44} />
+            <div><Nick user={user} /><small>Уровень {user?.level || 1}</small></div>
+          </div>
+          {user?.featured?.code
+            ? <NumberPlate code={user.featured.code} rarity={user.featured.rarity} styleSku={preview.type === 'NUMBER_STYLE' ? preview.sku : user?.equippedNumberStyle} size="md" />
+            : <p className="try-on-note">Выбери номер в профиле — он появится на примерке</p>}
+        </div>
+        <div className="try-on-details">
+          <div><b>{preview.name}</b><span>{preview.description}</span></div>
+          <div className={`shop-class-chip tier-${classForPrice(Number(preview.stars || 0)).key}`}>{classForPrice(Number(preview.stars || 0)).label}</div>
+        </div>
+        <div className="try-on-buy">
+          {preview.owned
+            ? action(preview)
+            : <button className="shop-btn try-on-buy-button" disabled={busy} onClick={() => onBuy(preview.sku)}>
+                <Star size={16} fill="currentColor" /> Купить за {preview.stars}
+              </button>}
+        </div>
+      </section>
+    </div>}
   </div>;
 }
 
