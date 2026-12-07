@@ -462,3 +462,26 @@
 @media (prefers-reduced-motion: reduce) {
   .forge *, .craft-result, .craft-result-card, .chance-bar span { animation: none !important; transition: none !important; }
 }
+
+
+/* Наклон карточки работает только в открытой примерке: датчик Telegram, касание или спокойный автопроход. */
+.pv-live .pcs, .pv-live .nplate {
+  transform-style: preserve-3d;
+  transform: perspective(900px) rotateX(var(--pv-tilt-y, 0deg)) rotateY(var(--pv-tilt-x, 0deg));
+  transition: transform .16s ease-out;
+}
+@keyframes showroomAutoTilt {
+  0%, 100% { transform: perspective(900px) rotateX(-1deg) rotateY(-2deg); }
+  50% { transform: perspective(900px) rotateX(2deg) rotateY(3deg); }
+}
+.pv-live.pv-tilt-auto .pcs, .pv-live.pv-tilt-auto .nplate {
+  animation: showroomAutoTilt 18s ease-in-out infinite;
+}
+.pv-live.pv-tilt-device .pcs, .pv-live.pv-tilt-device .nplate,
+.pv-live.pv-tilt-touch .pcs, .pv-live.pv-tilt-touch .nplate {
+  animation: none;
+  transition: transform .12s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pv-live .pcs, .pv-live .nplate { animation: none !important; transform: none !important; transition: none !important; }
+}
