@@ -13,7 +13,7 @@ In Railway, connect `Frixi1337/AnonRoll` to a service named `api`.
 - Exposed/listening port: `4000`
 - Healthcheck path: `/health`
 
-The API container builds the Prisma client, applies the schema, seeds catalogue data and then starts Express. Keep the PostgreSQL service in the same Railway project and environment.
+The API container builds the Prisma client and compiles both the Express app and the Prisma bootstrap scripts. At startup it applies the schema with `prisma db push`, then runs `node dist/prisma/seed.js` and `node dist/prisma/grant-admin.js` before starting Express. The compiled scripts are used intentionally: the runtime image contains `dist` and `prisma`, not the original TypeScript `src` tree. Keep the PostgreSQL service in the same Railway project and environment.
 
 Set these API service variables:
 
