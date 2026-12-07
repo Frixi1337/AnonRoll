@@ -1,5 +1,5 @@
-import { useId } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useId, useState } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import './cosmetics.css';
 import { RARITY_COLOR } from './lib/numbers';
 
@@ -138,6 +138,63 @@ export function FramedAvatar({ user, size = 42, frame }: { user?: any; size?: nu
 // ---------- Превью предмета ----------
 export function CosmeticPreview({ sku, type, user, compact = false, animated = false }: { sku: string; type: string; user?: any; compact?: boolean; animated?: boolean }) {
   const me = user || { firstName: 'Anon' };
+  const [tiltMode, setTiltMode] = useState<'auto' | 'device' | 'touch'>('auto');
+  const [tilt, setTilt] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    if (!animated || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setTiltMode('auto');
+      setTilt({ x: 0, y: 0 });
+      return;
+    }
+    const webApp = window.Telegram?.WebApp;
+    const orientation = webApp?.DeviceOrientation;
+    if (!orientation?.start || !webApp?.onEvent) return;
+
+    let started = false;
+    const updateOrientation = () => {
+      const current = webApp.DeviceOrientation;
+      if (!current) return;
+      const toDegrees = (value: number | undefined) => Number(value || 0) * 180 / Math.PI;
+      const x = Math.max(-12, Math.min(12, toDegrees(current.gamma)));
+      const y = Math.max(-12, Math.min(12, -toDegrees(current.beta)));
+      setTilt({ x, y });
+      setTiltMode('device');
+    };
+    const failed = () => {
+      if (!started) {
+        setTiltMode('auto');
+        setTilt({ x: 0, y: 0 });
+      }
+    };
+    webApp.onEvent('deviceOrientationChanged', updateOrientation);
+    webApp.onEvent('deviceOrientationFailed', failed);
+    orientation.start({ refresh_rate: 100 }, success => {
+      started = success;
+      if (success) updateOrientation();
+      else failed();
+    });
+    return () => {
+      webApp.offEvent?.('deviceOrientationChanged', updateOrientation);
+      webApp.offEvent?.('deviceOrientationFailed', failed);
+      if (started || orientation.isStarted) orientation.stop?.();
+    };
+  }, [animated]);
+
+  const onPreviewPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!animated || tiltMode === 'device' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / Math.max(1, rect.width) - .5;
+    const y = (event.clientY - rect.top) / Math.max(1, rect.height) - .5;
+    setTilt({ x: Math.max(-10, Math.min(10, x * 20)), y: Math.max(-10, Math.min(10, -y * 20)) });
+    setTiltMode('touch');
+  };
+  const onPreviewPointerLeave = () => {
+    if (tiltMode !== 'device') {
+      setTiltMode('auto');
+      setTilt({ x: 0, y: 0 });
+    }
+  };
   const name = me.username ? `@${me.username}` : me.firstName || 'Игрок';
   let body: ReactNode;
   if (type === 'FRAME') body = <FramedAvatar user={me} size={compact ? 54 : 78} frame={sku} />;
@@ -149,7 +206,7 @@ export function CosmeticPreview({ sku, type, user, compact = false, animated = f
   else if (type === 'NUMBER_STYLE') body = <NumberPlate code={me.featured?.code || '+888 · 1337 7331'} rarity={me.featured?.rarity || 'LEGENDARY'} styleSku={sku} size={compact ? 'sm' : 'md'} />;
   else if (type === 'BUNDLE') body = <div className="pv-bundle"><FramedAvatar user={me} size={64} frame="FRAME_GOLD" /><div className="pv-name-stack"><span className="nick-text ns pv-name" style={toneStyle('NAME_STYLE_GOLD')}>{name}</span>{me.isCreator && <CreatorTitle size="sm" />}</div><div className="pv-bundle-row"><i style={toneStyle('THEME_AURORA')} /><i style={toneStyle('EFFECT_GLITCH')} /><i style={toneStyle('BADGE_ROYAL')} /></div></div>;
   else body = <div className="pv-vip"><svg viewBox="0 0 64 64" width="74" height="74"><defs><linearGradient id="vipg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff0c0" /><stop offset=".5" stopColor="#ffcf6b" /><stop offset="1" stopColor="#ff7a3d" /></linearGradient></defs><path d="M8 46L4 18l15 13L32 10l13 21 15-13-4 28z" fill="url(#vipg)" /><rect x="10" y="48" width="44" height="7" rx="3" fill="url(#vipg)" /></svg><i className="pv-vip-ray r1" /><i className="pv-vip-ray r2" /></div>;
-  return <div className={`pv pvt-${type.toLowerCase()} ${compact ? 'compact' : ''} ${animated ? 'pv-live' : ''}`} style={toneStyle(sku)}>{body}</div>;
+  return <div className={`pv pvt-${type.toLowerCase()} ${compact ? 'compact' : ''} ${animated ? `pv-live pv-tilt-${tiltMode}` : ''}`} style={{ ...toneStyle(sku), '--pv-tilt-x': `${tilt.x}deg`, '--pv-tilt-y': `${tilt.y}deg` } as CSSProperties} onPointerMove={animated ? onPreviewPointerMove : undefined} onPointerLeave={animated ? onPreviewPointerLeave : undefined}>{body}</div>;
 }
 
 // Стиль корневого контейнера приложения: тема и эффект игрока.
