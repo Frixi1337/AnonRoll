@@ -129,7 +129,6 @@ async function main() {
     { sku: 'NUM_HOLO', type: CosmeticType.NUMBER_STYLE, name: 'Галактика', description: 'Цифры с туманностью и звёздами внутри.', starsPrice: 849, preview: 'num-holo' },
     { sku: 'NUM_DIAMOND', type: CosmeticType.NUMBER_STYLE, name: 'Алмаз', description: 'Огранённые цифры, призматическая кромка и четырёхлучевые блики.', starsPrice: 999, preview: 'num-diamond' },
   ];
-  ];
   for (const cosmetic of cosmetics) await prisma.cosmetic.upsert({ where: { sku: cosmetic.sku }, create: cosmetic, update: { ...cosmetic, active: true } });
   console.log('Seed complete');
   await reclassifyExisting();
