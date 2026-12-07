@@ -52,6 +52,7 @@ enum LedgerType {
   ADMIN_ADJUSTMENT
   REFERRAL
   ANON_PURCHASE
+  PAID_ROLL
 }
 enum BroadcastStatus {
   RUNNING
@@ -147,6 +148,7 @@ model Roll {
   idempotencyKey String
   code           String     @unique
   rarity         Rarity
+  paid           Boolean    @default(false)
   status         RollStatus @default(PENDING)
   item           Collectible?
   createdAt      DateTime   @default(now())
