@@ -80,6 +80,45 @@ export async function reserveCode(tx: Prisma.TransactionClient, target: Rarity, 
   throw Object.assign(new Error('Свободные номера этой редкости закончились. Попробуйте позже.'), { status: 503 });
 }
 
+export type CosmeticClass = 'Базовый' | 'Живой' | 'Объёмный' | 'Флагман';
+export type ShowcaseCosmetic = {
+  sku: string;
+  type: 'PROFILE_CARD' | 'NUMBER_STYLE';
+  name: string;
+  description: string;
+  starsPrice: number;
+  class: CosmeticClass;
+  styleKey: string;
+};
+
+// Единый каталог витрины. Seed, API и тесты используют эти же значения.
+export const COSMETIC_CATALOG: ShowcaseCosmetic[] = [
+  { sku: 'CARD_MIDNIGHT', type: 'PROFILE_CARD', name: 'Полночь', description: 'Ночное индиго, звёздная пыль и мягкий диагональный блик.', starsPrice: 150, class: 'Базовый', styleKey: 'midnight' },
+  { sku: 'CARD_CRIMSON', type: 'PROFILE_CARD', name: 'Багровая сталь', description: 'Матовый чёрный металл с пульсирующей багровой кромкой.', starsPrice: 199, class: 'Базовый', styleKey: 'crimson' },
+  { sku: 'CARD_NEON', type: 'PROFILE_CARD', name: 'Ультрафиолет', description: 'Фиолетовая неоновая сетка до линии горизонта.', starsPrice: 249, class: 'Базовый', styleKey: 'neon' },
+  { sku: 'CARD_EMERALD', type: 'PROFILE_CARD', name: 'Изумрудный дым', description: 'Три слоя зелёного дыма и мятная световая кромка.', starsPrice: 299, class: 'Живой', styleKey: 'emerald' },
+  { sku: 'CARD_SAKURA', type: 'PROFILE_CARD', name: 'Сакура', description: 'Ветвь сакуры и медленно падающие розовые лепестки.', starsPrice: 349, class: 'Живой', styleKey: 'sakura' },
+  { sku: 'CARD_ROYAL', type: 'PROFILE_CARD', name: 'Золотая жила', description: 'Чёрный мрамор с тонкими золотыми прожилками и фольговым бликом.', starsPrice: 399, class: 'Живой', styleKey: 'royal' },
+  { sku: 'CARD_GLACIER', type: 'PROFILE_CARD', name: 'Ледяной кристалл', description: 'Матовые стеклянные грани, голубые блики и иней.', starsPrice: 449, class: 'Живой', styleKey: 'glacier' },
+  { sku: 'CARD_AURORA', type: 'PROFILE_CARD', name: 'Северное сияние', description: 'Три ленты полярного сияния над силуэтом гор.', starsPrice: 549, class: 'Объёмный', styleKey: 'aurora' },
+  { sku: 'CARD_INFERNO', type: 'PROFILE_CARD', name: 'Раскалённая лава', description: 'Светящиеся трещины базальта, искры и жаркое марево.', starsPrice: 649, class: 'Объёмный', styleKey: 'inferno' },
+  { sku: 'CARD_CYBER', type: 'PROFILE_CARD', name: 'Неоновый дождь', description: 'Косые струи дождя и отражения циана с фуксией.', starsPrice: 749, class: 'Объёмный', styleKey: 'cyber' },
+  { sku: 'CARD_HOLO', type: 'PROFILE_CARD', name: 'Голограмма', description: 'Радужная фольга, гильоше и волна света при открытии профиля.', starsPrice: 849, class: 'Флагман', styleKey: 'holo' },
+  { sku: 'CARD_VOID', type: 'PROFILE_CARD', name: 'Чёрная дыра', description: 'Диск аккреции золота и фиолета с линзирующей дугой.', starsPrice: 999, class: 'Флагман', styleKey: 'void' },
+  { sku: 'NUM_STEEL', type: 'NUMBER_STYLE', name: 'Гравировка', description: 'Тёплые металлические цифры с одиночным бликом.', starsPrice: 150, class: 'Базовый', styleKey: 'steel' },
+  { sku: 'NUM_NEON', type: 'NUMBER_STYLE', name: 'Неоновая трубка', description: 'Фиолетовые трубки с белым ядром и мягким ореолом.', starsPrice: 199, class: 'Базовый', styleKey: 'neon' },
+  { sku: 'NUM_GOLD', type: 'NUMBER_STYLE', name: 'Золотая фольга', description: 'Тиснёные золотые цифры и тонкая золотая рамка.', starsPrice: 249, class: 'Базовый', styleKey: 'gold' },
+  { sku: 'NUM_GLASS', type: 'NUMBER_STYLE', name: 'Матовое стекло', description: 'Полупрозрачная стеклянная плашка с холодным бликом.', starsPrice: 299, class: 'Живой', styleKey: 'glass' },
+  { sku: 'NUM_CRIMSON', type: 'NUMBER_STYLE', name: 'Багровый неон', description: 'Красные светящиеся цифры и тёмная дымчатая плашка.', starsPrice: 349, class: 'Живой', styleKey: 'crimson' },
+  { sku: 'NUM_CHROMIUM', type: 'NUMBER_STYLE', name: 'Жидкий хром', description: 'Текучее серебро с голубыми отражениями.', starsPrice: 399, class: 'Живой', styleKey: 'chromium' },
+  { sku: 'NUM_GLACIER', type: 'NUMBER_STYLE', name: 'Иней', description: 'Ледяные цифры с кристалликами инея по краям.', starsPrice: 449, class: 'Живой', styleKey: 'glacier' },
+  { sku: 'NUM_INFERNO', type: 'NUMBER_STYLE', name: 'Пламя', description: 'Огненный градиент, живое пламя и поднимающиеся искры.', starsPrice: 549, class: 'Объёмный', styleKey: 'inferno' },
+  { sku: 'NUM_DISTORTION', type: 'NUMBER_STYLE', name: 'Помехи', description: 'Цифровое расслоение, дрожание и линии развёртки.', starsPrice: 649, class: 'Объёмный', styleKey: 'distortion' },
+  { sku: 'NUM_BOLT', type: 'NUMBER_STYLE', name: 'Разряд', description: 'Молниевые дуги с ярким электрическим ядром.', starsPrice: 749, class: 'Объёмный', styleKey: 'bolt' },
+  { sku: 'NUM_HOLO', type: 'NUMBER_STYLE', name: 'Галактика', description: 'Цифры с туманностью и звёздами внутри.', starsPrice: 849, class: 'Флагман', styleKey: 'holo' },
+  { sku: 'NUM_DIAMOND', type: 'NUMBER_STYLE', name: 'Алмаз', description: 'Огранённые цифры, призматическая кромка и четырёхлучевые блики.', starsPrice: 999, class: 'Флагман', styleKey: 'diamond' },
+];
+
 // Единый серверный конфиг игровой экономики. Клиент получает цены и лимиты через API.
 export const ECONOMY = {
   dailySpins: { regular: 20, vip: 100 },
@@ -96,8 +135,8 @@ export const ECONOMY = {
     { sku: 'ANON_50000', anon: 50000, stars: 1399, name: 'Сокровищница' },
   ],
   cosmeticShowcase: {
-    profileCards: ['CARD_MIDNIGHT', 'CARD_CRIMSON', 'CARD_NEON', 'CARD_EMERALD', 'CARD_SAKURA', 'CARD_ROYAL', 'CARD_GLACIER', 'CARD_AURORA', 'CARD_INFERNO', 'CARD_CYBER', 'CARD_HOLO', 'CARD_VOID'],
-    numberStyles: ['NUM_STEEL', 'NUM_NEON', 'NUM_GOLD', 'NUM_GLASS', 'NUM_CRIMSON', 'NUM_CHROMIUM', 'NUM_GLACIER', 'NUM_INFERNO', 'NUM_DISTORTION', 'NUM_BOLT', 'NUM_HOLO', 'NUM_DIAMOND'],
+    profileCards: COSMETIC_CATALOG.filter(item => item.type === 'PROFILE_CARD').map(item => item.sku),
+    numberStyles: COSMETIC_CATALOG.filter(item => item.type === 'NUMBER_STYLE').map(item => item.sku),
   },
 } as const;
 
