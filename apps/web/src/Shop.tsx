@@ -56,7 +56,10 @@ export function ShopScreen({ shop, user, busy, onClose, onBuy, onEquip, onUnequi
     if (p.requiresVip && !shop?.vipActive) return <button className="shop-btn ghost" disabled>Нужен VIP</button>;
     if (p.owned && p.type === 'BUNDLE') return <button className="shop-btn on" disabled><Check size={13} /> В коллекции</button>;
     if (p.owned && slot) return p.equipped
-      ? <button className="shop-btn on" disabled={busy}><Check size={13} /> Надето</button>
+      ? <div className="shop-equipped-actions">
+          <button className="shop-btn on" disabled={busy}><Check size={13} /> Надето</button>
+          <button className="shop-btn ghost" disabled={busy} onClick={() => onUnequip(slot)}>Снять</button>
+        </div>
       : <button className="shop-btn" disabled={busy} onClick={() => onEquip(p.sku)}>Надеть</button>;
     return <button className="shop-btn" disabled={busy} onClick={() => onBuy(p.sku)}>Купить</button>;
   };
