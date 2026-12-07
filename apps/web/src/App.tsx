@@ -212,8 +212,10 @@ export default function App() {
 
   async function spin() {
     if (rolling || pendingRoll) return;
-    const freeLeft = Number(boot?.daily?.remaining || 0);
-    const paidSpinCost = Number(boot?.daily?.paidSpinCost || 100);
+    if (!boot?.daily) { await loadBootstrap(); return; }
+    const freeLeft = Number(boot.daily.remaining || 0);
+    const paidSpinCost = Number(boot.daily.paidSpinCost ?? 0);
+    if (freeLeft <= 0 && paidSpinCost <= 0) { notify('Не удалось получить цену прокрутки. Обновите состояние.'); return; }
     const paid = freeLeft <= 0;
     if (paid && Number(user?.anonBalance || 0) < paidSpinCost) {
       await openAnon();
@@ -484,7 +486,7 @@ export default function App() {
       {tab === 'home' && <>
         <div className="home-metrics">
           <div className="balance-pill metric-pill"><Gem size={22} fill="currentColor" /><b>{money(user?.anonBalance || 0)}</b><button type="button" className="balance-plus" aria-label="Пополнить ANON" onClick={openAnon}>+</button></div>
-          <button className="energy-pill metric-pill" onClick={() => setShowHistory(true)}><Zap size={21} fill="currentColor" /><span><b>{remaining} / {(boot?.daily?.total || 20) + (boot?.daily?.bonusSpins || 0)}</b><small>Бесплатных · обновятся через {countdown}</small></span><ChevronRight size={16} /></button>
+          <button className="energy-pill metric-pill" onClick={() => setShowHistory(true)}><Zap size={21} fill="currentColor" /><span><b>{remaining} / {(boot?.daily?.total ?? 0) + (boot?.daily?.bonusSpins ?? 0)}</b><small>Бесплатных · обновятся через {countdown}</small></span><ChevronRight size={16} /></button>
         </div>
 
         <section className="hero-intro reference-hero">
@@ -517,8 +519,8 @@ export default function App() {
             <button type="button" className="wheel-center" onClick={spin} disabled={rolling || !!pendingRoll}>
               <span className="wheel-center-plane"><Send size={22} fill="currentColor" /></span>
               <span className="wheel-center-code">{pendingRoll ? digitsOf(pendingRoll.code).replace(/(\d{4})(\d{4})/, '$1 $2') : rolling ? `${reelDigits.slice(0, reelLocked)}${'·'.repeat(8 - reelLocked)}` : '•••• ••••'}</span>
-              <span className="wheel-center-title">{rolling ? 'ИЩЕМ НОМЕР' : pendingRoll ? 'НОМЕР ГОТОВ' : remaining > 0 ? 'КРУТИТЬ' : Number(user?.anonBalance || 0) >= Number(boot?.daily?.paidSpinCost || 100) ? `КРУТИТЬ ЗА ${money(boot?.daily?.paidSpinCost || 100)} ANON` : 'ПОПОЛНИТЬ ANON'}</span>
-              <span className="wheel-center-count"><Zap size={12} fill="currentColor" /> {remaining > 0 ? `×${remaining}` : `${money(boot?.daily?.paidSpinCost || 100)} ANON`}</span>
+              <span className="wheel-center-title">{rolling ? 'ИЩЕМ НОМЕР' : pendingRoll ? 'НОМЕР ГОТОВ' : !boot?.daily ? 'ЗАГРУЗКА' : remaining > 0 ? 'КРУТИТЬ' : Number(user?.anonBalance || 0) >= Number(boot.daily.paidSpinCost ?? 0) ? `КРУТИТЬ ЗА ${money(boot.daily.paidSpinCost ?? 0)} ANON` : 'ПОПОЛНИТЬ ANON'}</span>
+              <span className="wheel-center-count"><Zap size={12} fill="currentColor" /> {remaining > 0 ? `×${remaining}` : boot?.daily ? `${money(boot.daily.paidSpinCost ?? 0)} ANON` : '…'}</span>
             </button>
           </div>
           {(rolling || pendingRoll) && <div className={`roll-result reference-result ${revealPhase === 'reveal' ? 'result-enter' : ''}`} style={{ '--rc': RARITY_COLOR[pendingRoll?.rarity || 'COMMON'] } as any}>
