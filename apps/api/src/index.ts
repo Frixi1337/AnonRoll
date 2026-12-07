@@ -20,6 +20,8 @@ const app = express();
 app.set('trust proxy', 1);
 const port = Number(process.env.API_PORT || 4000);
 const WEB_ORIGIN = process.env.WEB_ORIGIN || 'http://localhost:5173';
+const isAdminTelegramId = (id: bigint | string | number | null | undefined) =>
+  (process.env.ADMIN_TELEGRAM_IDS || '').split(',').map(x => x.trim()).filter(Boolean).includes(String(id ?? ''));
 const API_BUILD = process.env.RAILWAY_GIT_COMMIT_SHA || process.env.OTEL_SERVICE_VERSION || process.env.SOURCE_VERSION || 'local';
 const MARKET_FEE_PERCENT = 5;
 
@@ -63,7 +65,7 @@ const serializeUser = (u: any) => ({
   anonBalance: u.anonBalance, extraSpins: u.extraSpins, level: u.level, xp: u.xp,
   vipUntil: u.vipUntil, isVip: !!u.vipUntil && new Date(u.vipUntil) > new Date(),
   equippedFrame: u.equippedFrame, equippedTheme: u.equippedTheme, equippedEffect: u.equippedEffect, equippedNameStyle: u.equippedNameStyle, equippedBadge: u.equippedBadge,
-  equippedCard: u.equippedCard, equippedNumberStyle: u.equippedNumberStyle, featuredItemId: u.featuredItemId, isCreator: !!u.isCreator,
+  equippedCard: u.equippedCard, equippedNumberStyle: u.equippedNumberStyle, featuredItemId: u.featuredItemId, isCreator: isAdminTelegramId(u.telegramId),
   hideFromTop: !!u.hideFromTop, hideBalance: !!u.hideBalance, hideCollection: !!u.hideCollection, showCosmetics: u.showCosmetics !== false,
 });
 const rarityRank: Record<Rarity, number> = { COMMON: 1, UNCOMMON: 2, RARE: 3, EPIC: 4, LEGENDARY: 5, MYTHIC: 6 };
@@ -490,14 +492,14 @@ app.get('/api/leaderboard', auth, asyncRoute(async (req, res) => {
     users.forEach(u => scoreMap.set(u.id, 0));
   }
   if (!ids.length) return res.json({ players: [] });
-  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, equippedNameStyle: true, equippedBadge: true, equippedNumberStyle: true, featuredItemId: true, isCreator: true, level: true, anonBalance: true, hideFromTop: true, hideBalance: true, hideCollection: true, showCosmetics: true, _count: { select: { items: { where: alive }, achievements: true } } } });
+  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, telegramId: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, equippedNameStyle: true, equippedBadge: true, equippedNumberStyle: true, featuredItemId: true, level: true, anonBalance: true, hideFromTop: true, hideBalance: true, hideCollection: true, showCosmetics: true, _count: { select: { items: { where: alive }, achievements: true } } } });
   const featuredByUser = await featuredMap(users);
   const rareCounts = await prisma.collectible.groupBy({ by: ['ownerId'], where: { ownerId: { in: ids }, ...alive, rarity: { in: ['RARE', 'EPIC', 'LEGENDARY', 'MYTHIC'] } }, _count: { _all: true } });
   const index = new Map(ids.map((id, i) => [id, i]));
   const rareMap = new Map(rareCounts.map(x => [x.ownerId, x._count._all]));
   const players = users.sort((a, b) => (index.get(a.id) ?? 999) - (index.get(b.id) ?? 999)).map((u, i) => {
-    const { hideFromTop, hideBalance, hideCollection, showCosmetics, featuredItemId, ...rest } = u;
-    const base = { rank: i + 1, ...rest, featured: hideCollection && u.id !== req.user?.id ? null : (featuredByUser.get(u.id) || null), rareCount: rareMap.get(u.id) || 0, score: type === 'anon' ? (hideBalance ? 0 : u.anonBalance) : (scoreMap.get(u.id) || 0), scoreHidden: type === 'anon' && hideBalance, isMe: u.id === req.user?.id };
+    const { hideFromTop, hideBalance, hideCollection, showCosmetics, featuredItemId, telegramId, ...rest } = u;
+    const base = { rank: i + 1, ...rest, isCreator: isAdminTelegramId(telegramId), featured: hideCollection && u.id !== req.user?.id ? null : (featuredByUser.get(u.id) || null), rareCount: rareMap.get(u.id) || 0, score: type === 'anon' ? (hideBalance ? 0 : u.anonBalance) : (scoreMap.get(u.id) || 0), scoreHidden: type === 'anon' && hideBalance, isMe: u.id === req.user?.id };
     if (!showCosmetics) Object.assign(base, { equippedFrame: null, equippedNameStyle: null, equippedBadge: null, equippedNumberStyle: null });
     // Скрытые игроки остаются в рейтинге анонимно: ник, аватар и профиль не раскрываются.
     if (hideFromTop && u.id !== req.user?.id) return { ...base, id: `hidden-${i}`, hidden: true, username: null, firstName: 'Скрытый игрок', photoUrl: null, equippedFrame: null, equippedNameStyle: null, equippedBadge: null, equippedNumberStyle: null, featured: null, isCreator: false, anonBalance: 0, _count: { items: 0, achievements: 0 } };
@@ -511,14 +513,14 @@ app.get('/api/users/search', auth, asyncRoute(async (req, res) => {
   if (q.length < 2) throw bad('Введите минимум 2 символа');
   const users = await prisma.user.findMany({
     where: { OR: [ { username: { contains: q, mode: 'insensitive' } }, { firstName: { contains: q, mode: 'insensitive' } } ] },
-    select: { id: true, username: true, firstName: true, photoUrl: true, equippedNameStyle: true, equippedBadge: true, level: true }, take: 20,
+    select: { id: true, telegramId: true, username: true, firstName: true, photoUrl: true, equippedNameStyle: true, equippedBadge: true, level: true }, take: 20,
   });
-  res.json({ users });
+  res.json({ users: users.map(({ telegramId, ...u }) => ({ ...u, isCreator: isAdminTelegramId(telegramId) })) });
 }));
 
 app.get('/api/users/:id', auth, asyncRoute(async (req, res) => {
   const user = await prisma.user.findUnique({ where: { id: req.params.id }, select: {
-    id: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, equippedNameStyle: true, equippedBadge: true, equippedCard: true, equippedNumberStyle: true, featuredItemId: true, isCreator: true, level: true, anonBalance: true, vipUntil: true, hideFromTop: true, hideBalance: true, hideCollection: true, showCosmetics: true,
+    id: true, telegramId: true, username: true, firstName: true, photoUrl: true, equippedFrame: true, equippedNameStyle: true, equippedBadge: true, equippedCard: true, equippedNumberStyle: true, featuredItemId: true, level: true, anonBalance: true, vipUntil: true, hideFromTop: true, hideBalance: true, hideCollection: true, showCosmetics: true,
     _count: { select: { items: { where: alive }, achievements: true } },
   } });
   if (!user) throw notFound('Игрок не найден');
@@ -532,7 +534,7 @@ app.get('/api/users/:id', auth, asyncRoute(async (req, res) => {
   ]);
   const hideItems = user.hideCollection && !self;
   const featuredFor = await featuredMap([user]);
-  const pub: any = { ...user, featuredItemId: undefined, featured: hideItems ? null : (featuredFor.get(user.id) || null), telegramId: undefined, isVip: !!user.vipUntil && user.vipUntil > new Date() };
+  const pub: any = { ...user, featuredItemId: undefined, featured: hideItems ? null : (featuredFor.get(user.id) || null), telegramId: undefined, isCreator: isAdminTelegramId(user.telegramId), isVip: !!user.vipUntil && user.vipUntil > new Date() };
   if (user.hideBalance && !self) pub.anonBalance = null;
   if (!user.showCosmetics && !self) Object.assign(pub, { equippedFrame: null, equippedNameStyle: null, equippedBadge: null, equippedCard: null, equippedNumberStyle: null });
   if (hideItems) pub._count = { ...user._count, items: 0 };
