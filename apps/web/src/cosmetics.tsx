@@ -140,6 +140,24 @@ export function CosmeticPreview({ sku, type, user, compact = false, animated = f
   const me = user || { firstName: 'Anon' };
   const [tiltMode, setTiltMode] = useState<'auto' | 'device' | 'touch'>('auto');
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
+  const [appActive, setAppActive] = useState(true);
+
+  useEffect(() => {
+    if (!animated) return;
+    const webApp = window.Telegram?.WebApp;
+    const onVisibilityChange = () => setAppActive(document.visibilityState !== 'hidden');
+    const onDeactivated = () => setAppActive(false);
+    const onActivated = () => setAppActive(true);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    webApp?.onEvent?.('deactivated', onDeactivated);
+    webApp?.onEvent?.('activated', onActivated);
+    onVisibilityChange();
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      webApp?.offEvent?.('deactivated', onDeactivated);
+      webApp?.offEvent?.('activated', onActivated);
+    };
+  }, [animated]);
 
   useEffect(() => {
     if (!animated || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
@@ -206,7 +224,7 @@ export function CosmeticPreview({ sku, type, user, compact = false, animated = f
   else if (type === 'NUMBER_STYLE') body = <NumberPlate code={me.featured?.code || '+888 · 1337 7331'} rarity={me.featured?.rarity || 'LEGENDARY'} styleSku={sku} size={compact ? 'sm' : 'md'} />;
   else if (type === 'BUNDLE') body = <div className="pv-bundle"><FramedAvatar user={me} size={64} frame="FRAME_GOLD" /><div className="pv-name-stack"><span className="nick-text ns pv-name" style={toneStyle('NAME_STYLE_GOLD')}>{name}</span>{me.isCreator && <CreatorTitle size="sm" />}</div><div className="pv-bundle-row"><i style={toneStyle('THEME_AURORA')} /><i style={toneStyle('EFFECT_GLITCH')} /><i style={toneStyle('BADGE_ROYAL')} /></div></div>;
   else body = <div className="pv-vip"><svg viewBox="0 0 64 64" width="74" height="74"><defs><linearGradient id="vipg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff0c0" /><stop offset=".5" stopColor="#ffcf6b" /><stop offset="1" stopColor="#ff7a3d" /></linearGradient></defs><path d="M8 46L4 18l15 13L32 10l13 21 15-13-4 28z" fill="url(#vipg)" /><rect x="10" y="48" width="44" height="7" rx="3" fill="url(#vipg)" /></svg><i className="pv-vip-ray r1" /><i className="pv-vip-ray r2" /></div>;
-  return <div className={`pv pvt-${type.toLowerCase()} ${compact ? 'compact' : ''} ${animated ? `pv-live pv-tilt-${tiltMode}` : ''}`} style={{ ...toneStyle(sku), '--pv-tilt-x': `${tilt.x}deg`, '--pv-tilt-y': `${tilt.y}deg` } as CSSProperties} onPointerMove={animated ? onPreviewPointerMove : undefined} onPointerLeave={animated ? onPreviewPointerLeave : undefined}>{body}</div>;
+  return <div className={`pv pvt-${type.toLowerCase()} ${compact ? 'compact' : ''} ${animated ? `pv-live pv-tilt-${tiltMode} ${appActive ? '' : 'pv-paused'}` : ''}`} style={{ ...toneStyle(sku), '--pv-tilt-x': `${tilt.x}deg`, '--pv-tilt-y': `${tilt.y}deg` } as CSSProperties} onPointerMove={animated ? onPreviewPointerMove : undefined} onPointerLeave={animated ? onPreviewPointerLeave : undefined}>{body}</div>;
 }
 
 // Стиль корневого контейнера приложения: тема и эффект игрока.
