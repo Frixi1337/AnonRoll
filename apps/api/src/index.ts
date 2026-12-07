@@ -14,7 +14,7 @@ import {
   addLedger, addXp, advanceTasks, ensureCurrentTasks, nextUtcDay,
   pickRarity, rarityOdds, unlockAchievements,
 } from './game';
-import { ECONOMY, anonPacks, craftRecipes, getSpinLimit, reserveCode, classifyDigits, digitsOf } from './numbers';
+import { COSMETIC_CATALOG, ECONOMY, anonPacks, craftRecipes, getSpinLimit, reserveCode, classifyDigits, digitsOf } from './numbers';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -685,11 +685,16 @@ app.get('/api/shop', auth, asyncRoute(async (req, res) => {
     prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { vipUntil: true, equippedFrame: true, equippedTheme: true, equippedEffect: true, equippedNameStyle: true, equippedBadge: true, equippedCard: true, equippedNumberStyle: true } }),
     prisma.cosmetic.findMany({ where: { active: true, OR: [{ starsPrice: { gt: 0 } }, { owners: { some: { userId: user.id } } }] }, orderBy: { starsPrice: 'asc' } }),
   ]);
-  const visibleCosmetics = cosmetics.filter(c =>
-    c.type === CosmeticType.PROFILE_CARD ? ECONOMY.cosmeticShowcase.profileCards.includes(c.sku as any)
-      : c.type === CosmeticType.NUMBER_STYLE ? ECONOMY.cosmeticShowcase.numberStyles.includes(c.sku as any)
-      : true,
-  );
+  const visibleCosmetics = cosmetics
+    .filter(c =>
+      c.type === CosmeticType.PROFILE_CARD ? ECONOMY.cosmeticShowcase.profileCards.includes(c.sku as any)
+        : c.type === CosmeticType.NUMBER_STYLE ? ECONOMY.cosmeticShowcase.numberStyles.includes(c.sku as any)
+        : true,
+    )
+    .map(c => {
+      const showcase = COSMETIC_CATALOG.find(item => item.sku === c.sku);
+      return showcase ? { ...c, showcaseClass: showcase.class, styleKey: showcase.styleKey } : c;
+    });
   const ownedSkus = new Set(owned.map(x => x.cosmetic.sku));
   const vipUntil = dbUser.vipUntil;
   const now = new Date();
