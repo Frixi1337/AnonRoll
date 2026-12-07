@@ -485,3 +485,6 @@
 @media (prefers-reduced-motion: reduce) {
   .pv-live .pcs, .pv-live .nplate { animation: none !important; transform: none !important; transition: none !important; }
 }
+
+
+.pv-live.pv-paused *, .pv-live.pv-paused::before, .pv-live.pv-paused::after { animation-play-state: paused !important; }
