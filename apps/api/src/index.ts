@@ -829,7 +829,7 @@ app.post('/telegram/webhook', asyncRoute(async (req, res) => {
     let errorMessage = 'Счёт недействителен';
     try {
       const order = await prisma.paymentOrder.findUnique({ where: { payload: q.invoice_payload }, include: { user: true } });
-      ok = !!order && order.status === PaymentStatus.PENDING && order.stars === q.total_amount && q.currency === 'XTR' && String(order.user.telegramId) === String(q.from.id);
+      ok = !!order && order.status === PaymentStatus.PENDING && order.stars === q.total_amount && q.currency === 'XTR' && String(order.user.telegramId) === String(q.from.id) && order.payload.startsWith(`ar_${order.sku}_${order.user.telegramId}_`);
       if (!ok) errorMessage = 'Заказ не найден или параметры оплаты не совпадают';
     } catch { ok = false; }
     await telegramBotCall('answerPreCheckoutQuery', { pre_checkout_query_id: q.id, ok, ...(ok ? {} : { error_message: errorMessage }) });
@@ -861,17 +861,25 @@ app.post('/telegram/webhook', asyncRoute(async (req, res) => {
   const payment = message?.successful_payment;
   if (payment) {
     const order = await prisma.paymentOrder.findUnique({ where: { payload: payment.invoice_payload }, include: { user: true } });
-    if (!order || String(order.user.telegramId) !== String(message.from.id) || payment.currency !== 'XTR' || payment.total_amount !== order.stars) {
+    const chargeId = String(payment.telegram_payment_charge_id || '');
+    if (!order || !chargeId || String(order.user.telegramId) !== String(message.from.id)
+      || payment.currency !== 'XTR' || payment.total_amount !== order.stars
+      || !order.payload.startsWith(`ar_${order.sku}_${order.user.telegramId}_`)) {
       return res.status(400).json({ ok: false, error: 'Payment/order mismatch' });
     }
-    await prisma.$transaction(async tx => {
-      let grant = false;
-      const changed = await tx.paymentOrder.updateMany({
-        where: { id: order.id, status: PaymentStatus.PENDING },
-        data: { status: PaymentStatus.PAID, telegramPaymentChargeId: payment.telegram_payment_charge_id, providerPaymentChargeId: payment.provider_payment_charge_id || null, paidAt: new Date() },
+
+    const granted = await prisma.$transaction(async tx => {
+      // Telegram can redeliver the same successful_payment update. A charge is globally unique.
+      const duplicateCharge = await tx.paymentOrder.findUnique({
+        where: { telegramPaymentChargeId: chargeId }, select: { id: true },
       });
-      if (changed.count === 1) grant = true;
-      if (!grant) return; // webhook redelivery; do not grant twice
+      if (duplicateCharge) return false;
+      const changed = await tx.paymentOrder.updateMany({
+        where: { id: order.id, userId: order.userId, status: PaymentStatus.PENDING },
+        data: { status: PaymentStatus.PAID, telegramPaymentChargeId: chargeId, providerPaymentChargeId: payment.provider_payment_charge_id || null, paidAt: new Date() },
+      });
+      if (changed.count !== 1) return false;
+
       const pack = anonPacks.find(p => p.sku === order.sku);
       if (pack) {
         await addLedger(tx, order.userId, pack.anon, LedgerType.ANON_PURCHASE, `stars:${order.id}`, order.id, `Покупка ${pack.anon} ANON за ${pack.stars} ⭐`);
@@ -892,8 +900,19 @@ app.post('/telegram/webhook', asyncRoute(async (req, res) => {
           if (cosmetic) await tx.userCosmetic.createMany({ data: [{ userId: order.userId, cosmeticId: cosmetic.id }], skipDuplicates: true });
         }
       }
-      await tx.actionLog.create({ data: { userId: order.userId, action: 'STARS_PAYMENT_SUCCESS', metadata: { orderId: order.id, sku: order.sku, stars: order.stars } } });
+      await tx.actionLog.create({ data: { userId: order.userId, action: 'STARS_PAYMENT_SUCCESS', metadata: { orderId: order.id, sku: order.sku, stars: order.stars, chargeId } } });
+      return true;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    if (granted) {
+      const pack = anonPacks.find(p => p.sku === order.sku);
+      const confirmation = pack
+        ? `Зачислено ${pack.anon.toLocaleString('ru-RU')} ANON. Спасибо за покупку!`
+        : `Оплата ${order.sku} успешно подтверждена. Товар зачислен в аккаунт ANON ROLL.`;
+      await sendTelegramMessage(String(order.user.telegramId), confirmation).catch(error => {
+        console.error('Payment confirmation message failed', error);
+      });
+    }
   }
   res.json({ ok: true });
 }));
