@@ -46,8 +46,9 @@ test('server uses one VIP limit helper and locks player rows for wallet mutation
 test('API self-heals the 24-item showcase before serving the shop', () => {
   assert.ok(apiSource.includes('async function ensureShowcaseCatalog()'));
   assert.ok(apiSource.includes("await ensureShowcaseCatalog();"));
-  assert.ok(apiSource.includes("expectedProfileCards: 12"));
-  assert.ok(apiSource.includes("expectedNumberStyles: 12"));
+  assert.ok(apiSource.includes("expectedProfileCards = ECONOMY.cosmeticShowcase.profileCards.length"));
+  assert.ok(apiSource.includes("expectedNumberStyles = ECONOMY.cosmeticShowcase.numberStyles.length"));
+  assert.ok(apiSource.includes("if (!ready)"));
 });
 
 test('API Docker runtime starts compiled bootstrap scripts that are present in dist', () => {
