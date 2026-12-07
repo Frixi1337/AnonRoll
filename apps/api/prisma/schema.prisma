@@ -324,6 +324,7 @@ model PaymentOrder {
   user                     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   sku                      String
   stars                    Int
+  anonAmount               Int?
   status                   PaymentStatus @default(PENDING)
   telegramPaymentChargeId  String?       @unique
   providerPaymentChargeId  String?
