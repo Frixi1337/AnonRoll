@@ -680,6 +680,11 @@ app.get('/api/shop', auth, asyncRoute(async (req, res) => {
     prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { vipUntil: true, equippedFrame: true, equippedTheme: true, equippedEffect: true, equippedNameStyle: true, equippedBadge: true, equippedCard: true, equippedNumberStyle: true } }),
     prisma.cosmetic.findMany({ where: { active: true, OR: [{ starsPrice: { gt: 0 } }, { owners: { some: { userId: user.id } } }] }, orderBy: { starsPrice: 'asc' } }),
   ]);
+  const visibleCosmetics = cosmetics.filter(c =>
+    c.type === CosmeticType.PROFILE_CARD ? ECONOMY.cosmeticShowcase.profileCards.includes(c.sku as any)
+      : c.type === CosmeticType.NUMBER_STYLE ? ECONOMY.cosmeticShowcase.numberStyles.includes(c.sku as any)
+      : true,
+  );
   const ownedSkus = new Set(owned.map(x => x.cosmetic.sku));
   const vipUntil = dbUser.vipUntil;
   const now = new Date();
@@ -692,7 +697,7 @@ app.get('/api/shop', auth, asyncRoute(async (req, res) => {
   };
   const products = [
     { ...vip, owned: vipActive, renewable: vipRenewable, equipped: false },
-    ...cosmetics.map(c => ({
+    ...visibleCosmetics.map(c => ({
       sku: c.sku, type: c.type, name: c.name, description: c.description, stars: c.starsPrice, preview: c.preview,
       recurring: false, owned: ownedSkus.has(c.sku) || (c.sku === 'BUNDLE_NIGHT' && ['FRAME_GOLD', 'THEME_AURORA', 'EFFECT_GLITCH'].every(x => ownedSkus.has(x))),
       requiresVip: c.sku.startsWith('VIP_'),
@@ -1314,7 +1319,7 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     if (err.code === 'P2025') return res.status(404).json({ error: 'Объект не найден' });
     if (err.code === 'P2034') return res.status(409).json({ error: 'Конфликт параллельных операций. Повторите действие.' });
   }
-  const status = err instanceof HttpError ? err.status : 500;
+  const status = err instanceof HttpError ? err.status : (Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599 ? err.status : 500);
   if (status >= 500) console.error(err);
   res.status(status).json({ error: err.message || 'Внутренняя ошибка сервера' });
 });
