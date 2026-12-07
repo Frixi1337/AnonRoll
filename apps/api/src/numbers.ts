@@ -80,21 +80,39 @@ export async function reserveCode(tx: Prisma.TransactionClient, target: Rarity, 
   throw Object.assign(new Error('Свободные номера этой редкости закончились. Попробуйте позже.'), { status: 503 });
 }
 
-// Крафт: нужно 3 номера одной редкости; чем выше результат, тем ниже шанс.
+// Единый серверный конфиг игровой экономики. Клиент получает цены и лимиты через API.
+export const ECONOMY = {
+  dailySpins: { regular: 20, vip: 100 },
+  paidSpin: { anon: 100 },
+  craft: {
+    itemCount: 5,
+    // Сохраняем существующие шансы проекта; меняется только требуемое число номеров.
+    chances: { COMMON: 60, UNCOMMON: 45, RARE: 30, EPIC: 18, LEGENDARY: 7 } as Record<string, number>,
+  },
+  anonPacks: [
+    { sku: 'ANON_1000', anon: 1000, stars: 125, name: 'Стартовый запас' },
+    { sku: 'ANON_5000', anon: 5000, stars: 300, name: 'Большой запас' },
+    { sku: 'ANON_10000', anon: 10000, stars: 500, name: 'Крупный запас' },
+    { sku: 'ANON_50000', anon: 50000, stars: 1399, name: 'Сокровищница' },
+  ],
+} as const;
+
+// VIP проверяется по серверному сроку действия, а не по сохранённому флагу клиента.
+export function getSpinLimit(user: { vipUntil?: Date | string | null }, now = new Date()) {
+  return user.vipUntil && new Date(user.vipUntil) > now
+    ? ECONOMY.dailySpins.vip
+    : ECONOMY.dailySpins.regular;
+}
+
 export const craftRecipes: { from: Rarity; next: Rarity; need: number; chance: number }[] = [
-  { from: 'COMMON', next: 'UNCOMMON', need: 3, chance: 60 },
-  { from: 'UNCOMMON', next: 'RARE', need: 3, chance: 45 },
-  { from: 'RARE', next: 'EPIC', need: 3, chance: 30 },
-  { from: 'EPIC', next: 'LEGENDARY', need: 3, chance: 18 },
-  { from: 'LEGENDARY', next: 'MYTHIC', need: 3, chance: 7 },
+  { from: 'COMMON', next: 'UNCOMMON', need: ECONOMY.craft.itemCount, chance: ECONOMY.craft.chances.COMMON },
+  { from: 'UNCOMMON', next: 'RARE', need: ECONOMY.craft.itemCount, chance: ECONOMY.craft.chances.UNCOMMON },
+  { from: 'RARE', next: 'EPIC', need: ECONOMY.craft.itemCount, chance: ECONOMY.craft.chances.RARE },
+  { from: 'EPIC', next: 'LEGENDARY', need: ECONOMY.craft.itemCount, chance: ECONOMY.craft.chances.EPIC },
+  { from: 'LEGENDARY', next: 'MYTHIC', need: ECONOMY.craft.itemCount, chance: ECONOMY.craft.chances.LEGENDARY },
 ];
 
-// Пакеты ANON за Telegram Stars: чем крупнее пакет, тем выгоднее.
-export const anonPacks = [
-  { sku: 'ANON_500', anon: 500, stars: 25, name: 'Старт' },
-  { sku: 'ANON_1200', anon: 1200, stars: 50, name: 'Малый запас' },
-  { sku: 'ANON_3000', anon: 3000, stars: 115, name: 'Запас' },
-  { sku: 'ANON_7500', anon: 7500, stars: 260, name: 'Большой запас' },
-  { sku: 'ANON_20000', anon: 20000, stars: 650, name: 'Казна' },
-  { sku: 'ANON_50000', anon: 50000, stars: 1500, name: 'Сокровищница' },
-].map(p => ({ ...p, bonusPercent: Math.round((p.anon / (p.stars * 20) - 1) * 100) }));
+export const anonPacks = ECONOMY.anonPacks.map(p => ({
+  ...p,
+  bonusPercent: Math.round((p.anon / (p.stars * 20) - 1) * 100),
+}));
