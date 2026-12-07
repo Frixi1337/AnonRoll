@@ -937,10 +937,23 @@ app.get('/api/transactions', auth, asyncRoute(async (req, res) => {
   const user = me(req);
   const [ledger, payments, marketHistory] = await Promise.all([
     prisma.ledgerEntry.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 50 }),
-    prisma.paymentOrder.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, sku: true, stars: true, status: true, createdAt: true, paidAt: true } }),
-    prisma.listing.findMany({ where: { OR: [{ sellerId: user.id }, { buyerId: user.id }] }, include: { item: true, seller: { select: { username: true, firstName: true } }, buyer: { select: { username: true, firstName: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
+    prisma.paymentOrder.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, sku: true, stars: true, anonAmount: true, status: true, telegramPaymentChargeId: true, createdAt: true, paidAt: true } }),
+    prisma.listing.findMany({
+      where: { OR: [{ sellerId: user.id }, { buyerId: user.id }] },
+      include: {
+        item: true,
+        seller: { select: { telegramId: true, username: true, firstName: true, equippedNameStyle: true, equippedBadge: true } },
+        buyer: { select: { telegramId: true, username: true, firstName: true, equippedNameStyle: true, equippedBadge: true } },
+      },
+      orderBy: { createdAt: 'desc' }, take: 50,
+    }),
   ]);
-  res.json({ ledger, payments, marketHistory });
+  const publicMarketHistory = marketHistory.map(entry => ({
+    ...entry,
+    seller: { ...entry.seller, isCreator: isAdminTelegramId(entry.seller.telegramId), telegramId: undefined },
+    buyer: entry.buyer ? { ...entry.buyer, isCreator: isAdminTelegramId(entry.buyer.telegramId), telegramId: undefined } : null,
+  }));
+  res.json({ ledger, payments, marketHistory: publicMarketHistory });
 }));
 
 app.get('/api/admin/analytics', auth, requireAdmin, asyncRoute(async (_req, res) => {
