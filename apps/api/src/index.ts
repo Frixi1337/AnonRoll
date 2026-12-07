@@ -97,15 +97,56 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
+let showcaseCatalogReady: Promise<void> | null = null;
+async function ensureShowcaseCatalog() {
+  if (!showcaseCatalogReady) {
+    showcaseCatalogReady = Promise.all(COSMETIC_CATALOG.map(item => {
+      const type = item.type as CosmeticType;
+      const preview = `${type === CosmeticType.PROFILE_CARD ? 'card-' : 'num-'}${item.styleKey}`;
+      return prisma.cosmetic.upsert({
+        where: { sku: item.sku },
+        create: {
+          sku: item.sku, type, name: item.name, description: item.description,
+          starsPrice: item.starsPrice, preview, active: true,
+        },
+        update: {
+          type, name: item.name, description: item.description,
+          starsPrice: item.starsPrice, preview, active: true,
+        },
+      });
+    })).then(() => undefined).catch(error => {
+      showcaseCatalogReady = null;
+      throw error;
+    });
+  }
+  await showcaseCatalogReady;
+}
+
 const healthPayload = () => ({
   ok: true,
   service: 'anon-roll-api',
   build: API_BUILD,
   features: { craft: { read: true, write: true }, profileFeatured: true, anonPacks: true },
 });
-app.get('/health', (_req, res) => res.json(healthPayload()));
-// Public API health endpoint lets the Mini App verify that the reverse proxy reaches the API.
-app.get('/api/health', (_req, res) => res.json(healthPayload()));
+const healthCheck = asyncRoute(async (_req, res) => {
+  try {
+    await ensureShowcaseCatalog();
+    const [profileCards, numberStyles] = await Promise.all([
+      prisma.cosmetic.count({ where: { active: true, type: CosmeticType.PROFILE_CARD, sku: { in: ECONOMY.cosmeticShowcase.profileCards } } }),
+      prisma.cosmetic.count({ where: { active: true, type: CosmeticType.NUMBER_STYLE, sku: { in: ECONOMY.cosmeticShowcase.numberStyles } } }),
+    ]);
+    res.json({
+      ...healthPayload(),
+      catalog: { profileCards, numberStyles, expectedProfileCards: 12, expectedNumberStyles: 12,
+        ready: profileCards === 12 && numberStyles === 12 },
+    });
+  } catch (error: any) {
+    res.status(503).json({ ...healthPayload(), databaseReady: false, error: 'Не удалось подготовить каталог магазина: ' + String(error?.message || error).slice(0, 180) });
+  }
+});
+app.get('/health', healthCheck);
+// Public API health endpoint lets the Mini App verify the reverse proxy reaches the API.
+app.get('/api/health', healthCheck);
 
 // Register the craft catalogue near the top-level routes so API deployment checks can
 // verify this endpoint independently from the rest of the player UI.
@@ -680,6 +721,7 @@ const catalog = [
 
 app.get('/api/shop', auth, asyncRoute(async (req, res) => {
   const user = me(req);
+  await ensureShowcaseCatalog();
   const [owned, dbUser, cosmetics] = await Promise.all([
     prisma.userCosmetic.findMany({ where: { userId: user.id }, include: { cosmetic: true } }),
     prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { vipUntil: true, equippedFrame: true, equippedTheme: true, equippedEffect: true, equippedNameStyle: true, equippedBadge: true, equippedCard: true, equippedNumberStyle: true } }),
@@ -760,6 +802,7 @@ app.patch('/api/settings', auth, asyncRoute(async (req, res) => {
 
 app.post('/api/payments/invoice', auth, asyncRoute(async (req, res) => {
   const user = me(req);
+  await ensureShowcaseCatalog();
   if (!process.env.BOT_TOKEN) throw new HttpError(503, 'Платежи не настроены: отсутствует BOT_TOKEN');
   const sku = z.object({ sku: z.string() }).parse(req.body).sku;
   const vipProduct = catalog.find(p => p.sku === 'VIP_30D')!;
