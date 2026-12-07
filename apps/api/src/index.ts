@@ -784,7 +784,7 @@ app.post('/api/payments/invoice', auth, asyncRoute(async (req, res) => {
         if (ownedComponents === 3) throw conflict('Все предметы этого набора уже есть в вашей коллекции');
       }
     }
-    return tx.paymentOrder.create({ data: { userId: user.id, sku, stars: product.stars, payload } });
+    return tx.paymentOrder.create({ data: { userId: user.id, sku, stars: product.stars, anonAmount: anonPack?.anon ?? null, payload } });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   const body: any = {
     title: product.name.slice(0, 32), description: product.description.slice(0, 255), payload,
@@ -892,7 +892,8 @@ app.post('/telegram/webhook', asyncRoute(async (req, res) => {
 
       const pack = anonPacks.find(p => p.sku === order.sku);
       if (pack) {
-        await addLedger(tx, order.userId, pack.anon, LedgerType.ANON_PURCHASE, `stars:${order.id}`, order.id, `Покупка ${pack.anon} ANON за ${pack.stars} ⭐`);
+        const anonAmount = order.anonAmount ?? pack.anon;
+        await addLedger(tx, order.userId, anonAmount, LedgerType.ANON_PURCHASE, `stars:${order.id}`, order.id, `Покупка ${anonAmount} ANON за ${order.stars} ⭐`);
       } else if (order.sku === 'VIP_30D') {
         const current = await tx.user.findUniqueOrThrow({ where: { id: order.userId }, select: { vipUntil: true } });
         const start = current.vipUntil && current.vipUntil > new Date() ? current.vipUntil : new Date();
@@ -917,7 +918,7 @@ app.post('/telegram/webhook', asyncRoute(async (req, res) => {
     if (granted) {
       const pack = anonPacks.find(p => p.sku === order.sku);
       const confirmation = pack
-        ? `Зачислено ${pack.anon.toLocaleString('ru-RU')} ANON. Спасибо за покупку!`
+        ? `Зачислено ${(order.anonAmount ?? pack.anon).toLocaleString('ru-RU')} ANON. Спасибо за покупку!`
         : `Оплата ${order.sku} успешно подтверждена. Товар зачислен в аккаунт ANON ROLL.`;
       await sendTelegramMessage(String(order.user.telegramId), confirmation).catch(error => {
         console.error('Payment confirmation message failed', error);
@@ -1084,7 +1085,7 @@ app.post('/api/admin/listings/:id/remove', auth, requireAdmin, asyncRoute(async 
 }));
 app.get('/api/admin/payments', auth, requireAdmin, asyncRoute(async (_req, res) => {
   const payments = await prisma.paymentOrder.findMany({ include: { user: { select: { username: true, firstName: true, telegramId: true, equippedNameStyle: true, equippedBadge: true } } }, orderBy: { createdAt: 'desc' }, take: 200 });
-  res.json({ payments: payments.map(p => ({ ...p, anonAmount: anonPacks.find(pack => pack.sku === p.sku)?.anon || 0, user: { ...p.user, isCreator: isAdminTelegramId(p.user.telegramId), telegramId: String(p.user.telegramId) } })) });
+  res.json({ payments: payments.map(p => ({ ...p, anonAmount: p.anonAmount ?? anonPacks.find(pack => pack.sku === p.sku)?.anon ?? 0, user: { ...p.user, isCreator: isAdminTelegramId(p.user.telegramId), telegramId: String(p.user.telegramId) } })) });
 }));
 app.get('/api/admin/ledger', auth, requireAdmin, asyncRoute(async (req, res) => {
   const rows = await prisma.ledgerEntry.findMany({ include: { user: { select: { username: true, firstName: true, telegramId: true, equippedNameStyle: true, equippedBadge: true } } }, orderBy: { createdAt: 'desc' }, take: Math.min(Number(req.query.take) || 100, 500) });
