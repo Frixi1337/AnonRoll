@@ -14,6 +14,7 @@ export function CraftScreen({ onClose, onChanged, notify, haptic, featuredItemId
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(false);
   const loadSequence = useRef(0);
+  const forgeInFlight = useRef(false);
   const [tier, setTier] = useState('COMMON');
   const [items, setItems] = useState<any[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
@@ -65,7 +66,8 @@ export function CraftScreen({ onClose, onChanged, notify, haptic, featuredItemId
   }
 
   async function forge() {
-    if (!recipe || !ready) return;
+    if (forgeInFlight.current || !recipe || !ready) return;
+    forgeInFlight.current = true;
     setPhase('working'); setLock(0); haptic('medium');
     try {
       const [res] = await Promise.all([post('/api/craft', { itemIds: picked, requestId: crypto.randomUUID() }), sleep(2300)]);
@@ -74,9 +76,10 @@ export function CraftScreen({ onClose, onChanged, notify, haptic, featuredItemId
       if (res.success && res.item) {
         for (let i = 1; i <= 8; i++) { await sleep(170); setLock(i); haptic('light'); }
       }
-    } catch (e: any) { notify(e.message); setPhase('idle'); }
+    } catch (e: any) { notify(e.message); setPhase('idle'); forgeInFlight.current = false; }
   }
   async function closeResult() {
+    forgeInFlight.current = false;
     setPhase('idle'); setResult(null); setPicked([]);
     try { await load(tier); } catch (e: any) { notify(e.message); }
   }
