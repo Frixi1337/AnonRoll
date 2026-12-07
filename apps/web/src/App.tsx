@@ -212,14 +212,22 @@ export default function App() {
 
   async function spin() {
     if (rolling || pendingRoll) return;
+    const freeLeft = Number(boot?.daily?.remaining || 0);
+    const paidSpinCost = Number(boot?.daily?.paidSpinCost || 100);
+    const paid = freeLeft <= 0;
+    if (paid && Number(user?.anonBalance || 0) < paidSpinCost) {
+      await openAnon();
+      return;
+    }
     setRolling(true); setRevealPhase('spinning'); setReelDigits(''); setReelLocked(0); haptic('medium');
     void music.start();
     setWheel(w => ({ angle: w.angle + 240, ms: 700, ease: 'cubic-bezier(.45,0,.9,.6)' }));
     let completedReveal = false;
     try {
       const startedAt = Date.now();
-      const result = await post('/api/rolls', {}, true);
+      const result = await post('/api/rolls', { paid }, true);
       const roll = result.roll;
+      if (result.spentAnon > 0) notify(`Списано ${money(result.spentAnon)} ANON за прокрутку`);
       const digits = digitsOf(roll.code);
       const warmup = 750 - (Date.now() - startedAt);
       if (warmup > 0) await sleep(warmup);
@@ -235,7 +243,10 @@ export default function App() {
       await sleep(450);
       setRevealPhase('reveal'); setPendingRoll(roll); completedReveal = true;
       haptic('success'); await loadBootstrap();
-    } catch (e: any) { notify(e.message); }
+    } catch (e: any) {
+      notify(e.message);
+      if (/Недостаточно ANON/i.test(e.message || '')) await openAnon();
+    }
     finally { setRolling(false); if (!completedReveal) { setRevealPhase('idle'); setReelLocked(0); setReelDigits(''); } }
   }
   async function decideRoll(action: 'SAVE' | 'SKIP') {
@@ -337,7 +348,8 @@ export default function App() {
                 break;
               }
             }
-            notify(credited ? 'Покупка зачислена на аккаунт' : 'Telegram принял оплату. Сервер ещё ожидает подтверждение webhook; повторно платить не нужно.');
+            if (credited && data.product?.type === 'ANON') setShowAnon(false);
+            notify(credited ? (data.product?.type === 'ANON' ? `Зачислено ${money(data.product.anon)} ANON` : 'Покупка зачислена на аккаунт') : 'Telegram принял оплату. Сервер ещё ожидает подтверждение webhook; повторно платить не нужно.');
           } else if (status === 'cancelled') { notify('Оплата отменена'); post(`/api/payments/${data.orderId}/cancel`).catch(() => undefined); }
           else if (status === 'failed') { notify('Не удалось завершить оплату'); post(`/api/payments/${data.orderId}/cancel`).catch(() => undefined); }
         });
@@ -469,7 +481,7 @@ export default function App() {
       {tab === 'home' && <>
         <div className="home-metrics">
           <div className="balance-pill metric-pill"><Gem size={22} fill="currentColor" /><b>{money(user?.anonBalance || 0)}</b><button type="button" className="balance-plus" aria-label="Пополнить ANON" onClick={openAnon}>+</button></div>
-          <button className="energy-pill metric-pill" onClick={() => setShowHistory(true)}><Zap size={21} fill="currentColor" /><span><b>{remaining} / {(boot?.daily?.total || 20) + (boot?.daily?.bonusSpins || 0)}</b><small>Прокрутки</small></span><ChevronRight size={16} /></button>
+          <button className="energy-pill metric-pill" onClick={() => setShowHistory(true)}><Zap size={21} fill="currentColor" /><span><b>{remaining} / {(boot?.daily?.total || 20) + (boot?.daily?.bonusSpins || 0)}</b><small>Бесплатных · обновятся через {countdown}</small></span><ChevronRight size={16} /></button>
         </div>
 
         <section className="hero-intro reference-hero">
@@ -499,11 +511,11 @@ export default function App() {
               </div>)}
             </div>
             <div className="wheel-tick" />
-            <button type="button" className="wheel-center" onClick={spin} disabled={rolling || !!pendingRoll || remaining <= 0}>
+            <button type="button" className="wheel-center" onClick={spin} disabled={rolling || !!pendingRoll}>
               <span className="wheel-center-plane"><Send size={22} fill="currentColor" /></span>
               <span className="wheel-center-code">{pendingRoll ? digitsOf(pendingRoll.code).replace(/(\d{4})(\d{4})/, '$1 $2') : rolling ? `${reelDigits.slice(0, reelLocked)}${'·'.repeat(8 - reelLocked)}` : '•••• ••••'}</span>
-              <span className="wheel-center-title">{rolling ? 'ИЩЕМ НОМЕР' : pendingRoll ? 'НОМЕР ГОТОВ' : 'КРУТИТЬ'}</span>
-              <span className="wheel-center-count"><Zap size={12} fill="currentColor" /> ×{remaining}</span>
+              <span className="wheel-center-title">{rolling ? 'ИЩЕМ НОМЕР' : pendingRoll ? 'НОМЕР ГОТОВ' : remaining > 0 ? 'КРУТИТЬ' : Number(user?.anonBalance || 0) >= Number(boot?.daily?.paidSpinCost || 100) ? `КРУТИТЬ ЗА ${money(boot?.daily?.paidSpinCost || 100)} ANON` : 'ПОПОЛНИТЬ ANON'}</span>
+              <span className="wheel-center-count"><Zap size={12} fill="currentColor" /> {remaining > 0 ? `×${remaining}` : `${money(boot?.daily?.paidSpinCost || 100)} ANON`}</span>
             </button>
           </div>
           {(rolling || pendingRoll) && <div className={`roll-result reference-result ${revealPhase === 'reveal' ? 'result-enter' : ''}`} style={{ '--rc': RARITY_COLOR[pendingRoll?.rarity || 'COMMON'] } as any}>
@@ -590,7 +602,7 @@ export default function App() {
     {listingItem && <Modal title="Выставить на рынок" onClose={() => setListingItem(null)}><div className="listing-preview"><ItemGlyph rarity={listingItem.rarity} /><div><RarityBadge rarity={listingItem.rarity} /><b>{listingItem.code}</b></div></div><label className="field-label">Цена в ANON</label><div className="price-input"><input type="number" min="1" value={listingPrice} onChange={e => setListingPrice(e.target.value)} /><span>ANON</span></div><div className="fee-breakdown"><span>Комиссия рынка (5%)</span><b>{money(Math.floor((Number(listingPrice) || 0) * .05))} ANON</b><span>Ты получишь</span><b className="positive">{money(Math.max(0, (Number(listingPrice) || 0) - Math.floor((Number(listingPrice) || 0) * .05)))} ANON</b></div><button className="btn-primary full" disabled={busy} onClick={createListing}>ВЫСТАВИТЬ ПРЕДМЕТ <ArrowRight size={16} /></button></Modal>}
 
     {showShop && <ShopScreen shop={shop} user={user} busy={busy} onClose={() => setShowShop(false)} onBuy={buyStarsProduct} onEquip={equipCosmetic} onUnequip={unequipCosmetic} />}
-    {showCraft && <CraftScreen onClose={() => setShowCraft(false)} notify={notify} haptic={haptic} onChanged={() => { void loadBootstrap(); void loadCollection().catch(() => undefined); }} />}
+    {showCraft && <CraftScreen onClose={() => setShowCraft(false)} notify={notify} haptic={haptic} featuredItemId={user?.featuredItemId || null} onChanged={() => { void loadBootstrap(); void loadCollection().catch(() => undefined); }} />}
     {showAnon && <AnonShop packs={anonPacks} balance={user?.anonBalance || 0} busy={busy} onClose={() => setShowAnon(false)} onBuy={buyStarsProduct} />}
     {pickNumber && <Modal title="Номер в профиле" onClose={() => setPickNumber(false)}><p className="modal-note">Этот номер увидят в твоём профиле и в рейтинге.</p><div className="pick-list">{pickItems.map((x: any) => <button key={x.id} className={user?.featuredItemId === x.id ? 'on' : ''} onClick={() => setFeatured(x.id)}><NumberPlate size="sm" code={x.code} rarity={x.rarity} styleSku={user?.equippedNumberStyle} /><RarityBadge rarity={x.rarity} /></button>)}{!pickItems.length && <div className="empty-inline">Сначала сохрани хотя бы один номер.</div>}</div>{user?.featuredItemId && <button className="btn-secondary full" style={{ marginTop: 10 }} onClick={() => setFeatured(null)}>УБРАТЬ НОМЕР ИЗ ПРОФИЛЯ</button>}</Modal>}
     {showSettings && <ProfileSettings shop={shop} user={user} settings={settings} sound={sound} busy={busy} onClose={() => setShowSettings(false)} onOpenShop={() => { setShowSettings(false); openShop(); }} onSound={setSound} music={musicOn} onMusic={toggleMusic} onEquip={equipCosmetic} onUnequip={unequipCosmetic} onToggle={toggleSetting} />}
