@@ -171,3 +171,9 @@
 @keyframes tryOnEnter { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: translateY(0); } }
 @media (min-width: 640px) { .shop-grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .try-on-sheet { animation: none; } }
+
+
+.try-on-profile { position: relative; overflow: hidden; }
+.try-on-profile.purchase-flash::after { content: ''; pointer-events: none; position: absolute; z-index: 8; inset: -20% -45%; background: linear-gradient(110deg, transparent 35%, rgba(255,224,138,.04) 43%, rgba(255,224,138,.72) 50%, rgba(255,255,255,.18) 54%, transparent 62%); transform: translateX(-120%); animation: purchaseSweep 1.15s cubic-bezier(.15,.7,.25,1) both; }
+@keyframes purchaseSweep { to { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) { .try-on-profile.purchase-flash::after { animation: none; opacity: .2; transform: none; } }
