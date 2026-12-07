@@ -47,6 +47,7 @@ export function CraftScreen({ onClose, onChanged, notify, haptic, featuredItemId
 
   const recipe = info?.recipes.find(r => r.from === tier);
   const tierItems = useMemo(() => items.filter(x => x.rarity === tier), [items, tier]);
+  const selectableTierItems = useMemo(() => tierItems.filter(x => x.id !== featuredItemId), [tierItems, featuredItemId]);
   const pickedItems = useMemo(() => picked.map(id => items.find(x => x.id === id)).filter(Boolean), [picked, items]);
   const ready = !!recipe && picked.length === recipe.need && phase === 'idle';
 
@@ -59,7 +60,7 @@ export function CraftScreen({ onClose, onChanged, notify, haptic, featuredItemId
   }
   function autoPick() {
     if (!recipe || phase !== 'idle') return;
-    setPicked(tierItems.filter(x => x.id !== featuredItemId).slice(0, recipe.need).map(x => x.id));
+    setPicked(selectableTierItems.slice(0, recipe.need).map(x => x.id));
     haptic('light');
   }
 
@@ -114,11 +115,11 @@ export function CraftScreen({ onClose, onChanged, notify, haptic, featuredItemId
         </section>
         <div className="chance-bar" style={{ '--rc': color } as CSSProperties}><span style={{ width: `${recipe.chance}%` }} /><b>{recipe.chance}%</b></div>
         <div className="craft-actions">
-          <button className="btn-secondary" disabled={phase !== 'idle' || tierItems.length < recipe.need} onClick={autoPick}>АВТОВЫБОР</button>
+          <button className="btn-secondary" disabled={phase !== 'idle' || selectableTierItems.length < recipe.need} onClick={autoPick}>АВТОВЫБОР</button>
           <button className="btn-primary" disabled={!ready} onClick={forge}><Flame size={16} /> СОЗДАТЬ</button>
         </div>
         <h4 className="craft-sub">Выбери 5 номеров одной редкости · {picked.length}/5</h4>
-        {tierItems.length >= recipe.need ? <div className="craft-grid">{items.map(it => {
+        {selectableTierItems.length >= recipe.need ? <div className="craft-grid">{items.map(it => {
           const on = picked.includes(it.id);
           const mismatch = it.rarity !== tier;
           const featured = it.id === featuredItemId;
