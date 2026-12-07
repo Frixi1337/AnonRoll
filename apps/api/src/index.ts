@@ -1095,11 +1095,15 @@ app.get('/api/admin/ledger', auth, requireAdmin, asyncRoute(async (req, res) => 
 app.post('/api/profile/featured', auth, asyncRoute(async (req, res) => {
   const user = me(req);
   const { itemId } = z.object({ itemId: z.string().min(1).nullable() }).parse(req.body);
-  if (itemId) {
-    const item = await prisma.collectible.findFirst({ where: { id: itemId, ownerId: user.id, ...alive }, select: { id: true } });
-    if (!item) throw notFound('Номер не найден в вашей коллекции');
-  }
-  await prisma.user.update({ where: { id: user.id }, data: { featuredItemId: itemId } });
+  await prisma.$transaction(async tx => {
+    // The same player-row lock is used by crafting and wallet operations.
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
+    if (itemId) {
+      const item = await tx.collectible.findFirst({ where: { id: itemId, ownerId: user.id, ...alive }, select: { id: true } });
+      if (!item) throw notFound('Номер не найден в вашей коллекции');
+    }
+    await tx.user.update({ where: { id: user.id }, data: { featuredItemId: itemId } });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   const featured = (await featuredMap([{ id: user.id, featuredItemId: itemId }])).get(user.id) || null;
   res.json({ ok: true, featured });
 }));
