@@ -1068,8 +1068,8 @@ app.get('/api/admin/platform-ledger', auth, requireAdmin, asyncRoute(async (_req
   res.json({ rows: await prisma.platformLedger.findMany({ orderBy: { createdAt: 'desc' }, take: 200 }) });
 }));
 app.get('/api/admin/listings', auth, requireAdmin, asyncRoute(async (_req, res) => {
-  const listings = await prisma.listing.findMany({ where: { status: ListingStatus.OPEN }, include: { item: true, seller: { select: { id: true, username: true, firstName: true, equippedNameStyle: true, equippedBadge: true } } }, orderBy: { createdAt: 'desc' }, take: 200 });
-  res.json({ listings });
+  const listings = await prisma.listing.findMany({ where: { status: ListingStatus.OPEN }, include: { item: true, seller: { select: { id: true, telegramId: true, username: true, firstName: true, equippedNameStyle: true, equippedBadge: true } } }, orderBy: { createdAt: 'desc' }, take: 200 });
+  res.json({ listings: listings.map(l => ({ ...l, seller: { ...l.seller, isCreator: isAdminTelegramId(l.seller.telegramId), telegramId: undefined } })) });
 }));
 app.post('/api/admin/listings/:id/remove', auth, requireAdmin, asyncRoute(async (req, res) => {
   await prisma.$transaction(async tx => {
