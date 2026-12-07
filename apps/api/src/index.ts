@@ -1117,6 +1117,13 @@ app.post('/api/craft', auth, asyncRoute(async (req, res) => {
     const prior = await tx.actionLog.findFirst({ where: { userId: user.id, action: 'CRAFT', metadata: { path: ['requestId'], equals: data.requestId } } });
     if (prior) return { ...((prior.metadata as any).result || {}), replayed: true };
 
+    // Rapid duplicated submissions with different request IDs must not burn a second set.
+    const recentCraft = await tx.actionLog.findFirst({
+      where: { userId: user.id, action: 'CRAFT', createdAt: { gte: new Date(Date.now() - 3000) } },
+      select: { id: true },
+    });
+    if (recentCraft) throw conflict('Кузница уже выполняет предыдущую попытку. Подождите несколько секунд.');
+
     const items = await tx.collectible.findMany({
       where: { id: { in: data.itemIds }, ownerId: user.id, status: ItemStatus.IN_COLLECTION },
     });
