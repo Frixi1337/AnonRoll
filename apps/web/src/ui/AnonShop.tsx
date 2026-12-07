@@ -1,7 +1,7 @@
-import { ArrowLeft, Gem } from 'lucide-react';
+import { ArrowLeft, Gem, Star } from 'lucide-react';
 
 const money = (n: number) => new Intl.NumberFormat('ru-RU').format(n || 0);
-const TAGS: Record<number, string> = { 2: 'ПОПУЛЯРНЫЙ', 5: 'ЛУЧШАЯ ЦЕНА' };
+const TAGS: Record<number, string> = { 1: 'ПОПУЛЯРНЫЙ', 3: 'ЛУЧШАЯ ЦЕНА' };
 
 export type AnonPack = { sku: string; anon: number; stars: number; name: string; bonusPercent: number };
 
@@ -15,7 +15,7 @@ export function AnonShop({ packs, balance, busy, onBuy, onClose }: { packs: Anon
           {TAGS[i] && <span className="pack-tag">{TAGS[i]}</span>}
           <span className="pack-coins">{Array.from({ length: Math.min(i + 1, 5) }).map((_, k) => <i key={k} style={{ '--k': k } as any} />)}</span>
           <span className="pack-main"><b>{money(p.anon)} <small>ANON</small></b><em>{p.name}{p.bonusPercent > 0 ? ` · бонус +${p.bonusPercent}%` : ''}</em></span>
-          <span className="pack-price">{p.stars} ⭐</span>
+          <span className="pack-price"><Star size={15} fill="currentColor" /> {p.stars}</span>
         </button>)}
       </div>
       {!packs.length && <p className="anon-lead">Пакеты загружаются…</p>}
