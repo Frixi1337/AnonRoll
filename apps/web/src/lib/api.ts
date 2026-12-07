@@ -5,6 +5,14 @@ const API = (() => {
   return raw.replace(/\/api$/i, '');
 })();
 
+type TelegramDeviceOrientation = {
+  isStarted?: boolean;
+  alpha?: number;
+  beta?: number;
+  gamma?: number;
+  start?: (params: { refresh_rate?: number; need_absolute?: boolean }, callback?: (started: boolean) => void) => TelegramDeviceOrientation;
+  stop?: (callback?: (stopped: boolean) => void) => TelegramDeviceOrientation;
+};
 type TelegramWebApp = {
   initData?: string;
   ready?: () => void;
@@ -16,6 +24,9 @@ type TelegramWebApp = {
   openInvoice?: (url: string, callback?: (status: string) => void) => void;
   close?: () => void;
   openTelegramLink?: (url: string) => void;
+  DeviceOrientation?: TelegramDeviceOrientation;
+  onEvent?: (eventType: string, handler: (...args: any[]) => void) => void;
+  offEvent?: (eventType: string, handler: (...args: any[]) => void) => void;
 };
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 
