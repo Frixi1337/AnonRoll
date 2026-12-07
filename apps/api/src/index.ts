@@ -948,9 +948,10 @@ app.get('/api/admin/analytics', auth, requireAdmin, asyncRoute(async (_req, res)
     prisma.platformLedger.aggregate({ _sum: { delta: true } }),
     prisma.listing.aggregate({ where: { status: ListingStatus.SOLD }, _sum: { price: true } }),
     prisma.paymentOrder.count({ where: { sku: 'VIP_30D', status: PaymentStatus.PAID } }),
-    prisma.actionLog.findMany({ orderBy: { createdAt: 'desc' }, take: 20, include: { user: { select: { username: true, firstName: true, equippedNameStyle: true, equippedBadge: true } } } }),
+    prisma.actionLog.findMany({ orderBy: { createdAt: 'desc' }, take: 20, include: { user: { select: { telegramId: true, username: true, firstName: true, equippedNameStyle: true, equippedBadge: true } } } }),
   ]);
-  res.json({ users, active7d: active, rolls, sales: sold, trades, marketFees: anonVolume._sum.delta || 0, marketTurnover: marketTurnover._sum.price || 0, vipPurchases: vipPayments, recentActions });
+  res.json({ users, active7d: active, rolls, sales: sold, trades, marketFees: anonVolume._sum.delta || 0, marketTurnover: marketTurnover._sum.price || 0, vipPurchases: vipPayments,
+    recentActions: recentActions.map(a => ({ ...a, user: a.user ? { ...a.user, isCreator: isAdminTelegramId(a.user.telegramId), telegramId: undefined } : null })) });
 }));
 
 app.get('/api/admin/tasks', auth, requireAdmin, asyncRoute(async (_req, res) => {
@@ -1083,11 +1084,11 @@ app.post('/api/admin/listings/:id/remove', auth, requireAdmin, asyncRoute(async 
 }));
 app.get('/api/admin/payments', auth, requireAdmin, asyncRoute(async (_req, res) => {
   const payments = await prisma.paymentOrder.findMany({ include: { user: { select: { username: true, firstName: true, telegramId: true, equippedNameStyle: true, equippedBadge: true } } }, orderBy: { createdAt: 'desc' }, take: 200 });
-  res.json({ payments: payments.map(p => ({ ...p, anonAmount: anonPacks.find(pack => pack.sku === p.sku)?.anon || 0, user: { ...p.user, telegramId: String(p.user.telegramId) } })) });
+  res.json({ payments: payments.map(p => ({ ...p, anonAmount: anonPacks.find(pack => pack.sku === p.sku)?.anon || 0, user: { ...p.user, isCreator: isAdminTelegramId(p.user.telegramId), telegramId: String(p.user.telegramId) } })) });
 }));
 app.get('/api/admin/ledger', auth, requireAdmin, asyncRoute(async (req, res) => {
   const rows = await prisma.ledgerEntry.findMany({ include: { user: { select: { username: true, firstName: true, telegramId: true, equippedNameStyle: true, equippedBadge: true } } }, orderBy: { createdAt: 'desc' }, take: Math.min(Number(req.query.take) || 100, 500) });
-  res.json({ rows: rows.map(r => ({ ...r, user: { ...r.user, telegramId: String(r.user.telegramId) } })) });
+  res.json({ rows: rows.map(r => ({ ...r, user: { ...r.user, isCreator: isAdminTelegramId(r.user.telegramId), telegramId: String(r.user.telegramId) } })) });
 }));
 
 // ---------- Профиль: номер на витрине ----------
@@ -1183,7 +1184,7 @@ app.get('/api/admin/users', auth, requireAdmin, asyncRoute(async (req, res) => {
     orderBy: { createdAt: 'desc' }, take: 20,
     select: { id: true, telegramId: true, username: true, firstName: true, anonBalance: true, extraSpins: true, botStartedAt: true },
   });
-  res.json({ users: users.map(u => ({ ...u, telegramId: String(u.telegramId), botStarted: !!u.botStartedAt, botStartedAt: undefined })) });
+  res.json({ users: users.map(u => ({ ...u, telegramId: String(u.telegramId), isCreator: isAdminTelegramId(u.telegramId), botStarted: !!u.botStartedAt, botStartedAt: undefined })) });
 }));
 
 app.post('/api/admin/adjust', auth, requireAdmin, asyncRoute(async (req, res) => {
