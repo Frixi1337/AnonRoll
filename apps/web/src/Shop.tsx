@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Crown, Star } from 'lucide-react';
 import { CosmeticPreview, FramedAvatar, Nick, NumberPlate, SLOT_BY_TYPE, SLOT_TITLE, TYPE_TITLE, toneStyle } from './cosmetics';
 import type { Slot } from './cosmetics';
@@ -27,12 +27,25 @@ const classForPrice = (price: number) => price >= 849
 export function ShopScreen({ shop, user, busy, onClose, onBuy, onEquip, onUnequip }: ShopProps) {
   const [tab, setTab] = useState('ALL');
   const [previewSku, setPreviewSku] = useState<string | null>(null);
+  const [flashSku, setFlashSku] = useState<string | null>(null);
+  const ownership = useRef<Record<string, boolean>>({});
   const catalog: any[] = shop?.catalog || [];
   const vip = catalog.find(p => p.type === 'VIP');
   const items = catalog
     .filter(p => p.type !== 'VIP' && (tab === 'ALL' ? true : tab === 'VIP' ? !!p.requiresVip : p.type === tab))
     .sort((a, b) => Number(a.stars || 0) - Number(b.stars || 0));
   const preview = previewSku ? catalog.find(p => p.sku === previewSku) : null;
+
+  useEffect(() => {
+    for (const product of catalog) {
+      const previous = ownership.current[product.sku];
+      if (previous === false && product.owned === true) {
+        setFlashSku(product.sku);
+        window.setTimeout(() => setFlashSku(current => current === product.sku ? null : current), 1200);
+      }
+      ownership.current[product.sku] = !!product.owned;
+    }
+  }, [catalog]);
 
   const action = (p: any) => {
     const slot = SLOT_BY_TYPE[p.type];
@@ -103,7 +116,7 @@ export function ShopScreen({ shop, user, busy, onClose, onBuy, onEquip, onUnequi
           <div><small>ПРЕДПРОСМОТР</small><h3>Примерка</h3></div>
           <button className="icon-btn" onClick={() => setPreviewSku(null)} aria-label="Закрыть"><ArrowLeft size={17} /></button>
         </div>
-        <div className="try-on-profile">
+        <div className={`try-on-profile ${flashSku === preview.sku ? 'purchase-flash' : ''}`}>
           <CosmeticPreview sku={preview.sku} type={preview.type} user={user} animated />
           <div className="try-on-player">
             <FramedAvatar user={user} size={44} />
