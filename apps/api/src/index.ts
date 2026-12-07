@@ -176,12 +176,12 @@ app.get('/api/referrals', auth, asyncRoute(async (req, res) => {
   const user = me(req);
   const [count, rows] = await Promise.all([
     prisma.referral.count({ where: { inviterId: user.id } }),
-    prisma.referral.findMany({ where: { inviterId: user.id }, orderBy: { createdAt: 'desc' }, take: 30, include: { invitee: { select: { firstName: true, username: true, equippedNameStyle: true, equippedBadge: true, createdAt: true } } } }),
+    prisma.referral.findMany({ where: { inviterId: user.id }, orderBy: { createdAt: 'desc' }, take: 30, include: { invitee: { select: { telegramId: true, firstName: true, username: true, equippedNameStyle: true, equippedBadge: true, createdAt: true } } } }),
   ]);
   const botUsername = (process.env.BOT_USERNAME || '').replace(/^@/, '');
   const link = botUsername ? `https://t.me/${botUsername}?start=ref_${user.telegramId}` : '';
   const miniAppLink = botUsername ? `https://t.me/${botUsername}?startapp=ref_${user.telegramId}` : '';
-  res.json({ count, link, miniAppLink, rewardPerInvite: 100, inviteeBonus: 25, referrals: rows.map(r => ({ id: r.id, username: r.invitee.username, firstName: r.invitee.firstName, equippedNameStyle: r.invitee.equippedNameStyle, equippedBadge: r.invitee.equippedBadge, joinedAt: r.invitee.createdAt })) });
+  res.json({ count, link, miniAppLink, rewardPerInvite: 100, inviteeBonus: 25, referrals: rows.map(r => ({ id: r.id, username: r.invitee.username, firstName: r.invitee.firstName, equippedNameStyle: r.invitee.equippedNameStyle, equippedBadge: r.invitee.equippedBadge, isCreator: isAdminTelegramId(r.invitee.telegramId), joinedAt: r.invitee.createdAt })) });
 }));
 
 app.get('/api/history', auth, asyncRoute(async (req, res) => {
@@ -323,11 +323,11 @@ app.get('/api/market', auth, asyncRoute(async (req, res) => {
       ...(max !== undefined ? { price: { lte: max } } : {}),
       ...(rarity ? { item: { rarity } } : {}),
     },
-    include: { item: true, seller: { select: { id: true, username: true, firstName: true, photoUrl: true, equippedNameStyle: true, equippedBadge: true } } },
+    include: { item: true, seller: { select: { id: true, telegramId: true, username: true, firstName: true, photoUrl: true, equippedNameStyle: true, equippedBadge: true } } },
     orderBy: { createdAt: 'desc' }, take: 100,
   });
   const own = await prisma.listing.findMany({ where: { sellerId: user.id, status: ListingStatus.OPEN }, include: { item: true }, orderBy: { createdAt: 'desc' } });
-  res.json({ listings, ownListings: own, feePercent: MARKET_FEE_PERCENT });
+  res.json({ listings: listings.map(l => ({ ...l, seller: { ...l.seller, telegramId: undefined, isCreator: isAdminTelegramId(l.seller.telegramId) } })), ownListings: own, feePercent: MARKET_FEE_PERCENT });
 }));
 
 app.post('/api/market/listings', auth, asyncRoute(async (req, res) => {
@@ -552,10 +552,13 @@ app.get('/api/trades', auth, asyncRoute(async (req, res) => {
   });
   const trades = await prisma.tradeOffer.findMany({
     where: { OR: [{ senderId: user.id }, { recipientId: user.id }] },
-    include: { sender: { select: { id: true, username: true, firstName: true, photoUrl: true, equippedNameStyle: true, equippedBadge: true } }, recipient: { select: { id: true, username: true, firstName: true, photoUrl: true, equippedNameStyle: true, equippedBadge: true } }, lines: { include: { item: true } } },
+    include: { sender: { select: { id: true, telegramId: true, username: true, firstName: true, photoUrl: true, equippedNameStyle: true, equippedBadge: true } }, recipient: { select: { id: true, telegramId: true, username: true, firstName: true, photoUrl: true, equippedNameStyle: true, equippedBadge: true } }, lines: { include: { item: true } } },
     orderBy: { createdAt: 'desc' }, take: 50,
   });
-  res.json({ trades });
+  res.json({ trades: trades.map(t => ({ ...t,
+    sender: { ...t.sender, telegramId: undefined, isCreator: isAdminTelegramId(t.sender.telegramId) },
+    recipient: { ...t.recipient, telegramId: undefined, isCreator: isAdminTelegramId(t.recipient.telegramId) },
+  })) });
 }));
 
 app.post('/api/trades', auth, asyncRoute(async (req, res) => {
